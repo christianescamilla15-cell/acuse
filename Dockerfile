@@ -2,7 +2,7 @@
 # Objetivo: que el tablero levante con un solo comando y sin sorpresas.
 # Python 3.12, el MISMO que prueba el CI (el job «imagen» lo verifica). Anclada por digest:
 # una etiqueta puede reescribirse; Dependabot propone el digest nuevo (sólo parches de 3.12).
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # PYTHONDONTWRITEBYTECODE: nada de .pyc en un contenedor efímero.
 # PYTHONUNBUFFERED: los logs salen cuando ocurren, no cuando el búfer se llena
