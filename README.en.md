@@ -73,10 +73,15 @@ cost](docs/adr/) · [What to do when it fires](RUNBOOK.md#el-servicio-en-kuberne
 
 ## Try it
 
+<a href="https://ch-demo-acuse.vercel.app/?lang=en"><img src="docs/capturas/demo-en.png" alt="The demo. The bank was set to crash before saving. The other system says “Delivered” and the bank credited $0.00: lost. Courier got no confirmation, sent it again, and the bank credited $1,520.75: arrived."></a>
+
+The demo plays 144 recorded stories of the service: each one crashes the sender, the bank or both, two rounds in a row. A
+system that settles for “received” loses 17 of those payments. Courier loses none.
+
 | | |
 |---|---|
-| In your browser | [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app): the idea in three minutes, with simulated receivers |
-| That demo on your machine | `docker build -t acuse . && docker run --rm -p 8000:8000 acuse` |
+| In your browser | [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app/?lang=en): choose what crashes, and when, and see who loses the payment |
+| The model, on your machine | `docker build -t acuse . && docker run --rm -p 8000:8000 acuse`: a dashboard that walks through the idea in three minutes ([script, in Spanish](docs/modelo.md#el-tablero)) |
 | The whole service | Two `terraform apply` and one command to break it: [plataforma/README.md](plataforma/README.md) |
 
 ## What it isn't
@@ -92,13 +97,13 @@ cost](docs/adr/) · [What to do when it fires](RUNBOOK.md#el-servicio-en-kuberne
 
 ## How it's tested
 
-[145 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
+[148 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
 
 | | |
 |---|---|
 | Crashes halfway through | 144 histories that kill the dispatcher and the bank at every step: no payment lost or duplicated. The same walk with a sender that settles for the 202 loses 17 |
 | Races and locks | Against PostgreSQL, in CI |
-| Contract | Schemathesis generates requests from the [service's OpenAPI](docs/api/servicio.json) and the demo's |
+| Contract | Schemathesis generates requests from the [service's OpenAPI](docs/api/servicio.json) and the model's |
 | Alerts | `promtool` makes each one fire with series built for it |
 | Infrastructure | `terraform test`, `tflint`, `kubeconform` and Trivy, without starting anything |
 | The ledgers | A copy of the ledgers is tampered with in thirteen ways, and the reconciliation notices all of them |

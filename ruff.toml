@@ -13,4 +13,4 @@ ignore = [
 
 [lint.isort]
 known-first-party = ["acuse"]
-known-local-folder = ["apoyo", "apoyo_servicio"]   # módulo de apoyo de tests/ (pytest lo pone en sys.path)
+known-local-folder = ["apoyo", "apoyo_servicio", "historias", "navegador"]   # módulo de apoyo de tests/ (pytest lo pone en sys.path)

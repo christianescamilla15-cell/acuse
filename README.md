@@ -70,10 +70,15 @@ una](docs/adr/) · [Qué hacer cuando suena](RUNBOOK.md#el-servicio-en-kubernete
 
 ## Pruébalo
 
+<a href="https://ch-demo-acuse.vercel.app/?lang=es"><img src="docs/capturas/demo.png" alt="La demo. Se marcó que el banco se cae antes de guardar. El otro sistema dice «Entregado» y el banco abonó $0.00: perdido. Courier no recibió la confirmación, lo mandó otra vez y el banco abonó $1,520.75: llegó."></a>
+
+La demo enseña 144 historias grabadas del servicio: cada una tumba a quien manda, al banco o a los dos, en dos vueltas
+seguidas. Un sistema que se conforma con «recibido» pierde 17 de esos pagos. Courier, ninguno.
+
 | | |
 |---|---|
-| En el navegador | [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app): la idea en tres minutos, con receptores simulados ([guion](docs/modelo.md#la-demo)) |
-| Esa demo en tu máquina | `docker build -t acuse . && docker run --rm -p 8000:8000 acuse` |
+| En el navegador | [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app/?lang=es): eliges qué se cae y cuándo, y ves quién pierde el pago |
+| El modelo, en tu máquina | `docker build -t acuse . && docker run --rm -p 8000:8000 acuse`: un tablero que recorre la idea en tres minutos ([guion](docs/modelo.md#el-tablero)) |
 | El servicio completo | Dos `terraform apply` y un comando para romperlo: [plataforma/README.md](plataforma/README.md) |
 
 ## Lo que no es
@@ -88,13 +93,13 @@ una](docs/adr/) · [Qué hacer cuando suena](RUNBOOK.md#el-servicio-en-kubernete
 
 ## Cómo está probado
 
-[145 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
+[148 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
 
 | | |
 |---|---|
 | Muertes a media operación | 144 historias que matan al despachador y al banco en cada paso: ningún pago perdido ni duplicado. El mismo recorrido con un emisor que se conforma con el 202 pierde 17 |
 | Carreras y candados | Contra PostgreSQL, en el CI |
-| Contrato | Schemathesis genera peticiones desde el [OpenAPI del servicio](docs/api/servicio.json) y el de la demo |
+| Contrato | Schemathesis genera peticiones desde el [OpenAPI del servicio](docs/api/servicio.json) y el del tablero |
 | Alarmas | `promtool` hace sonar cada una con series armadas para eso |
 | Infraestructura | `terraform test`, `tflint`, `kubeconform` y Trivy, sin levantar nada |
 | Las cuentas | Se descompone una copia de las cuentas de trece maneras, y el cuadre las nota todas |

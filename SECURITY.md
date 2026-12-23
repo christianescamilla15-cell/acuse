@@ -7,12 +7,14 @@ publico el arreglo con su aviso. Por favor no abras un issue público para vulne
 
 ## Alcance
 
-- **La demo** no tiene autenticación ni separa clientes, y sus canales están simulados.
+- **La demo publicada** (`demo/`) es una página estática: no recibe ni guarda nada, y su política de contenido no la deja
+  hablar con otros sitios.
+- **El tablero** (`web/` y `acuse/api/`) no tiene autenticación ni separa clientes, y sus canales están simulados.
 - **El servicio** sí comprueba quién confirma un pago: cada banco firma con su propia llave (HMAC) la huella de lo que
   guardó, y sólo puede confirmar lo que se le mandó a él. Todavía no autentica a quien pide el pago, ni a la persona que
   reabre o cierra una entrega apartada: su nombre queda escrito, pero nadie lo comprueba (ver README, «Lo que no es»).
 
-No expongas ninguno de los dos a terceros tal cual. Sí cuentan como vulnerabilidad: ejecución de código, lectura de
+No expongas el tablero ni el servicio a terceros tal cual. Sí cuentan como vulnerabilidad: ejecución de código, lectura de
 archivos fuera de `web/` a través del tablero, inyección en el tablero (HTML/JS), cualquier forma de marcar una entrega
 como `ACUSADO` sin un acuse válido de quien la recibió y cualquier forma de leer la llave de un banco.
 
@@ -20,7 +22,7 @@ como `ACUSADO` sin un acuse válido de quien la recibió y cualquier forma de le
 
 | Revisión | Herramienta | Bloquea |
 |---|---|---|
-| Análisis estático (Python y el JavaScript del tablero) | CodeQL + Semgrep | sí (Semgrep) |
+| Análisis estático (Python y el JavaScript del tablero y de la demo) | CodeQL + Semgrep | sí (Semgrep) |
 | Dependencias | Trivy | sí, en CRITICAL/HIGH con arreglo publicado |
 | Dockerfile, Terraform y los tres charts ya rendidos | Trivy | sí, en CRITICAL/HIGH |
 | Secretos en toda la historia | gitleaks | sí |

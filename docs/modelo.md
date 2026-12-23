@@ -1,6 +1,6 @@
 # El modelo de entrega
 
-La idea de la que sale todo lo demás, y la demo que la recorre en tres minutos. Para el servicio que la usa de verdad
+La idea de la que sale todo lo demás, y el tablero que la recorre en tres minutos. Para el servicio que la usa de verdad
 empieza por el [README](../README.md).
 
 ## El problema: el éxito silencioso
@@ -117,15 +117,16 @@ asincrono           388          361         27      1 h 42 m
 lote                240            0        240      3 d 06 h   ← aquí vive el caso (a)
 ```
 
-## La demo
+## El tablero
 
-[ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app) o, en tu máquina:
+Corre en tu máquina:
 
 ```bash
 docker build -t acuse . && docker run --rm -p 8000:8000 acuse        # y abre http://127.0.0.1:8000
 ```
 
-Los tres canales están simulados y cada uno enseña una cosa: el **síncrono** confirma en la misma llamada y sirve de
+No es la demo publicada: [ésa](https://ch-demo-acuse.vercel.app/?lang=es) enseña historias grabadas del servicio. Aquí se
+mueve el modelo con las manos. Los tres canales están simulados y cada uno enseña una cosa: el **síncrono** confirma en la misma llamada y sirve de
 línea base; el **asíncrono** confirma después, así que la entrega vive un rato en `ENVIADO`; el de **lote** confirma por
 grupo, y sin quien lo lea abre una sola brecha grande y visible.
 

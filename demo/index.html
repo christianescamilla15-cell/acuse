@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courier · Haz que se pierda este pago</title>
+<meta name="description" content="Un banco contesta «recibido» y guarda después. Elige qué se cae y en qué momento, y mira quién pierde el pago.">
+<meta name="theme-color" content="#f9dfe4">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fuentes/courier-prime-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="historias.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="historias.mjs">
+<link rel="modulepreload" href="textos.mjs">
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header class="cinta">
+  <a class="marca" href="https://github.com/christianescamilla15-cell/acuse">Courier</a>
+  <nav>
+    <a id="idioma" href="?lang=en" hreflang="en" lang="en">English</a>
+    <a href="https://github.com/christianescamilla15-cell/acuse" data-t="codigo"></a>
+  </nav>
+</header>
+
+<main>
+  <noscript><p class="aviso">Esta página necesita JavaScript para dejarte tumbar cosas. El servicio, su plataforma y su
+    explicación están en <a href="https://github.com/christianescamilla15-cell/acuse">GitHub</a>.</p></noscript>
+
+  <p class="aviso" id="sin-historias" role="alert" hidden><span data-t="sin_historias"></span> <a href="" data-t="reintentar"></a></p>
+
+  <section class="juego" id="juego" hidden>
+    <div class="reto">
+      <h1 data-t="titulo"></h1>
+      <p class="entrada" data-t="entrada"></p>
+      <p class="acciones">
+        <button type="button" class="tecla principal" id="tumbar" data-t="tumbar"></button>
+        <button type="button" class="tecla" id="reiniciar" data-t="reiniciar" hidden></button>
+      </p>
+    </div>
+
+    <div class="mesa">
+      <table class="formato">
+        <thead><tr><th scope="col" data-t="marca"></th><th scope="col" data-t="vuelta_1"></th><th scope="col" data-t="vuelta_2"></th></tr></thead>
+        <tbody data-quien="emisor" data-momentos="2"></tbody>
+        <tbody data-quien="banco" data-momentos="3"></tbody>
+      </table>
+      <p class="estado" id="estado" role="status"></p>
+    </div>
+
+    <div class="tiras">
+      <article class="tira" id="confiado">
+        <h2 data-t="otro"></h2>
+        <p class="como" data-t="otro_como"></p>
+        <p class="pago"></p>
+        <div class="rondas"></div>
+        <div class="cuenta">
+          <dl>
+            <div><dt data-t="dice"></dt><dd data-t="entregado"></dd></div>
+            <div><dt data-t="abono"></dt><dd class="abonado"></dd></div>
+          </dl>
+          <p class="nota"></p>
+          <p class="sello"></p>
+        </div>
+      </article>
+      <article class="tira" id="courier">
+        <h2>Courier</h2>
+        <p class="como" data-t="courier_como"></p>
+        <p class="pago"></p>
+        <div class="rondas"></div>
+        <div class="cuenta">
+          <dl>
+            <div><dt data-t="dice"></dt><dd data-t="confirmado"></dd></div>
+            <div><dt data-t="abono"></dt><dd class="abonado"></dd></div>
+          </dl>
+          <p class="nota"></p>
+          <p class="sello"></p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="todas" hidden>
+    <div>
+      <h2 data-t="todas_titulo"></h2>
+      <p data-t="todas_texto"></p>
+      <p class="acciones">
+        <button type="button" class="tecla principal" id="probar" data-t="todas_boton"></button>
+        <button type="button" class="tecla" id="otra" data-t="todas_otra" hidden></button>
+      </p>
+      <ul class="leyenda">
+        <li class="llego" data-t="cuadro_llego"></li>
+        <li class="repetida" data-t="cuadro_repetida"></li>
+        <li class="perdida" data-t="cuadro_perdida"></li>
+      </ul>
+    </div>
+    <div class="mapas" id="mapas">
+      <figure data-de="confiado"><div class="mapa" aria-hidden="true"></div>
+        <figcaption><h3 data-t="otro"></h3><p class="cuantos" role="status"></p></figcaption></figure>
+      <figure data-de="courier"><div class="mapa" aria-hidden="true"></div>
+        <figcaption><h3>Courier</h3><p class="cuantos" role="status"></p></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="porque">
+    <h2 data-t="porque_titulo"></h2>
+    <dl>
+      <div><dt data-t="porque_1"></dt><dd data-t="porque_1_que"></dd></div>
+      <div><dt data-t="porque_2"></dt><dd data-t="porque_2_que"></dd></div>
+      <div><dt data-t="porque_3"></dt><dd data-t="porque_3_que"></dd></div>
+    </dl>
+  </section>
+
+  <section class="corrida">
+    <div>
+      <h2 data-t="corrida_titulo"></h2>
+      <p data-t="corrida_texto"></p>
+      <p><a href="https://github.com/christianescamilla15-cell/acuse/blob/main/docs/evidencia/README.md" data-t="corrida_liga"></a></p>
+      <p class="menor" data-t="limites"></p>
+    </div>
+    <article class="tira" id="cuadre">
+      <h3 data-t="cuadre"></h3>
+      <p class="como"><time datetime="2026-12-23">2026-12-23</time></p>
+      <div class="cuenta">
+        <dl>
+          <div><dt data-t="aceptados"></dt><dd>36,000</dd></div>
+          <div><dt data-t="abonados"></dt><dd>36,000</dd></div>
+          <div><dt data-t="repetidos"></dt><dd>2,140</dd></div>
+          <div><dt data-t="fallas"></dt><dd>8</dd></div>
+        </dl>
+        <p class="sello" data-t="cuadra"></p>
+      </div>
+    </article>
+  </section>
+</main>
+
+<footer><a href="https://christianhernandez.vercel.app" data-t="pie"></a></footer>
+</body>
+</html>

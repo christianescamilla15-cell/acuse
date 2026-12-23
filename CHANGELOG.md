@@ -25,13 +25,15 @@ los da por entregados hasta que el receptor confirma lo que guardó.
   gráfica sean las de esa corrida.
 - 144 historias de dos muertes seguidas, sin perder ni duplicar un pago; el mismo recorrido con un emisor que se conforma
   con un 202 pierde 17.
+- La demo publicada (`demo/`): eliges qué se cae y en qué momento, y ves quién pierde el pago. Enseña esas 144 historias,
+  grabadas del servicio; en cada cambio, un navegador la recorre y la compara con él. En español y en inglés.
 - El CI prueba candados y carreras contra PostgreSQL, y revisa la plataforma sin clúster.
 
 ### Cambiado
 - `httpx` pasa a `httpx2` en pruebas y servicio: es la que recomienda Starlette para su cliente de pruebas.
 - La imagen tiene dos etapas finales: el producto (la de siempre) y los bancos simulados (`--target laboratorio`).
-- El README presenta el servicio, en español y en inglés. La explicación del modelo y el guion de la demo pasan a
-  `docs/modelo.md`.
+- El README presenta el servicio, en español y en inglés. La explicación del modelo y el guion del tablero pasan a
+  `docs/modelo.md`. El tablero, que era la demo publicada, ahora sólo corre en la máquina de quien lo prueba.
 - Un acuse del receptor también vale sobre una entrega `FALLIDO`: que no se oyera su respuesta no quiere decir que no le
   llegó (ADR 0012).
 
