@@ -79,3 +79,6 @@ desktop.ini
 *.tfvars
 plataforma/cluster/*-config
 /evidencia/
+
+# ── Vercel (la liga con el proyecto de la demo es de cada máquina) ─────────
+.vercel/

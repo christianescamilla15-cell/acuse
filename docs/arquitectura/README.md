@@ -4,8 +4,10 @@ Modelo C4: contexto → contenedores → componentes. Los diagramas son texto (M
 Las capas del último nivel no son un dibujo: `tests/test_arquitectura.py` recorre los imports y falla si alguien
 las cruza.
 
-Hay dos cosas en este repositorio y comparten el dominio: **la demo** (secciones 1 a 5), un proceso que se recorre en
-tres minutos, y **el servicio** (sección 6), que acepta trabajos por HTTP, los manda de verdad y corre en Kubernetes.
+Hay dos cosas en este repositorio y comparten el dominio: **el tablero** (secciones 1 a 5), un proceso que recorre el
+modelo en tres minutos, y **el servicio** (sección 6), que acepta trabajos por HTTP, los manda de verdad y corre en
+Kubernetes. Los ADR y algunos comentarios le dicen «la demo» al tablero, que fue la primera. La que está publicada es
+otra: `demo/`, una página estática que enseña historias que corrió el servicio y no se conecta con nada.
 
 ## 1. Contexto
 

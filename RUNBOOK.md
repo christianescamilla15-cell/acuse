@@ -2,15 +2,28 @@
 
 ## Dónde corre
 
-Hay dos cosas que operar, y no se parecen:
+Hay tres cosas que operar, y no se parecen:
 
-- **La demo**: una imagen, un contenedor, SQLite. Es lo que describen «Arrancar», «Revertir» y «Diagnóstico».
-- **El servicio**: varias réplicas sobre Kubernetes y PostgreSQL. Es lo que describe «El servicio en Kubernetes».
+- **La demo publicada** (`demo/`): una página estática en [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app).
+- **El tablero** del modelo: una imagen, un contenedor, SQLite. No está publicado: corre en la máquina de quien lo prueba.
+- **El servicio**: varias réplicas sobre Kubernetes y PostgreSQL. No corre en ninguna nube: el CI lo levanta completo en un
+  clúster que se crea y se tira en la misma corrida (`plataforma.yml`).
 
-**La demo está publicada** en [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app). **El servicio no corre en
-ninguna nube**: el CI lo levanta completo en un clúster que se crea y se tira en la misma corrida (`plataforma.yml`).
+## La demo publicada
 
-## Arrancar la demo
+`demo/historias.json` lo graba el servicio: 144 historias con cada emisor. Si un cambio lo mueve, `tests/test_demo.py`
+falla. Revisa por qué cambió y vuelve a grabarlo:
+
+```bash
+ACUSE_REGENERAR_DEMO=1 pytest tests/test_demo.py; pytest tests/test_demo.py
+python3 -m http.server 8080 --directory demo         # y ábrela en http://127.0.0.1:8080
+```
+
+Se publica desde `demo/`, primero como vista previa: `vercel deploy --yes`, se revisa la dirección que da y
+`vercel promote <esa dirección>`. Para regresar a la anterior, `vercel rollback`. No tiene base ni secretos: lo único que
+puede salir mal es enseñar algo viejo.
+
+## Arrancar el tablero
 
 ```bash
 docker build -t acuse:$(git rev-parse --short HEAD) .
@@ -23,7 +36,7 @@ conservar el histórico entre reinicios, apunta `ACUSE_BD` a un archivo que el u
 escribir, por ejemplo `-e ACUSE_BD=sqlite+pysqlite:////tmp/acuse.db` (sobrevive a `docker restart`, no a
 `docker rm`) o un directorio montado con dueño 10001.
 
-## Revertir la demo (ensayado el 2026-11-24)
+## Revertir el tablero (ensayado el 2026-11-24)
 
 1. `docker rm -f acuse`
 2. `docker run -d --name acuse -p 8000:8000 acuse:<sha anterior>` — cada imagen se etiqueta con su commit.
@@ -37,7 +50,7 @@ Con `ACUSE_BD` en archivo: el esquema se crea con `create_all` y **no hay migrac
 Entre 0.1.0 y 0.2.0 el esquema no cambió, así que la reversa puede reutilizar el archivo. Si una versión futura
 cambia columnas, la reversa debe usar una copia del archivo anterior al cambio.
 
-## Diagnóstico de la demo
+## Diagnóstico del tablero
 
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|

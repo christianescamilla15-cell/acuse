@@ -48,8 +48,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: estilo (ruff, configuración del repo)
         run: ruff check .
-      - name: sintaxis del tablero (web/app.js)
-        run: node --check web/app.js
+      - name: sintaxis del tablero y de la demo
+        run: for archivo in web/app.js demo/*.mjs; do node --check "$archivo"; done
       # pytest sale con 5 si no encontró pruebas: eso ya falla. La cobertura se reporta, no es la compuerta; la
       # compuerta es docs/reglas.md (una prueba por regla, verificada por tests/test_reglas_doc.py), la paridad
       # golden con sus controles negativos y el contrato. Incluye la E2E (uvicorn como proceso) y Schemathesis.

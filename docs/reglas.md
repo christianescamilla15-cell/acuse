@@ -5,7 +5,7 @@ prueba que falla si la regla se rompe. Las referencias son `archivo::prueba` des
 `tests/test_reglas_doc.py` (corre en el CI) verifica que cada prueba citada exista y no esté marcada para saltarse,
 que ninguna regla se quede sin prueba y que **ninguna prueba quede sin regla**.
 
-La persistencia de la demo es SQLite (en memoria por omisión, en archivo con `ACUSE_BD`): sus pruebas de integración
+La persistencia del tablero es SQLite (en memoria por omisión, en archivo con `ACUSE_BD`): sus pruebas de integración
 abren un archivo de verdad, no un contenedor ([ADR 0006](adr/0006-sqlite-como-persistencia.md)). La del servicio es
 PostgreSQL: lo que depende de varias conexiones a la vez se prueba contra uno de verdad, que el CI levanta
 ([ADR 0007](adr/0007-postgresql-y-bandeja-de-salida.md)). Para agregar una regla: escribe la prueba primero, agrégala a
@@ -241,3 +241,5 @@ importes ya redondeados.
 | Z15 | Lo que presume el README sale de una corrida guardada, buena y que se puede ir a ver: sus cifras y su gráfica son las de ahí, y donde no hubo lecturas la línea se corta | `tests/test_evidencia.py::test_la_corrida_que_se_presume_salio_bien`, `tests/test_evidencia.py::test_la_grafica_guardada_es_la_de_esa_corrida`, `tests/test_evidencia.py::test_las_cifras_del_README_son_las_de_esa_corrida`, `tests/test_evidencia.py::test_la_linea_se_corta_donde_no_hubo_lecturas` |
 | Z16 | A qué banco iba cada pago lo dice el cliente, no lo que anotó Acuse | `tests/test_laboratorio_cuadre.py::test_solo_el_cliente_sabe_a_que_banco_iba` |
 | Z17 | Una llave en el estado de Terraform, o en manos del banco que no es, se encuentra | `tests/test_laboratorio_caos.py::test_una_llave_donde_no_debe_estar_se_encuentra` |
+| Z18 | Lo que enseña la demo publicada es lo que hizo el servicio: sus 144 historias por emisor son las que se graban aquí, y cuenta lo mismo que el cuadre | `tests/test_demo.py::test_las_historias_de_la_demo_son_las_que_corre_el_servicio`, `tests/test_demo.py::test_la_pagina_encuentra_cada_historia_y_cuenta_lo_mismo_que_el_cuadre` |
+| Z19 | La demo dice lo mismo en español y en inglés, tiene texto para cada paso, y sus cifras son las de la corrida guardada | `tests/test_demo.py::test_la_pagina_dice_lo_mismo_en_los_dos_idiomas_y_tiene_texto_para_cada_paso`, `tests/test_demo.py::test_las_cifras_de_la_demo_son_las_de_la_corrida_guardada_y_las_de_sus_pagos` |
