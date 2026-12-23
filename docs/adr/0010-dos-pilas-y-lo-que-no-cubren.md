@@ -12,11 +12,14 @@ máquina o en el CI, sin cuenta de nadie y sin costo.
 - **Un clúster de kind**, con un nodo de control y tres de trabajo: uno por instancia de la base, y se puede vaciar uno
   sin quedarse sin réplica.
 - **Todo empieza cerrado.** Cada espacio nace sin entrada ni salida y con el nivel de seguridad `restricted`; cada camino
-  permitido es un recurso con nombre. Un banco está en su propio espacio y sólo lo alcanza su despachador.
-- **La llave no se guarda.** Entra por una variable efímera y se escribe con atributos de sólo escritura: no queda en el
-  estado ni en el plan. El laboratorio la busca ahí para comprobarlo.
-- **Lo que hay es lo que está escrito.** `terraform plan -detailed-exitcode` es la pregunta «¿alguien tocó algo a mano?», y
-  la última comprobación de cada corrida.
+  permitido es un recurso con nombre, y ninguna salida va «a cualquier parte». Un banco está en su propio espacio y sólo
+  lo alcanza su despachador.
+- **Las llaves no se guardan.** Entran por una variable efímera y se escriben con atributos de sólo escritura: no quedan en
+  el estado ni en el plan. El laboratorio las busca ahí para comprobarlo.
+- **Lo que hay es lo que está escrito**, y son dos preguntas. `terraform plan -detailed-exitcode` contesta por lo que
+  Terraform maneja directo: espacios, cuotas y red. De un chart sólo sabe qué versión instaló, no si alguien cambió algo
+  adentro. Eso lo contesta comparar lo que pidió Helm contra lo que corre (`kubectl diff`). Cada corrida termina con las
+  dos, y cambia algo a mano para comprobar que la segunda sí lo nota.
 
 ## Qué se descartó
 - **Argo CD o Flux.** Con un clúster y un repositorio, agregan otro sistema que cuidar. Con varios clústeres o equipos
@@ -31,7 +34,7 @@ máquina o en el CI, sin cuenta de nadie y sin costo.
 | Red, clúster administrado y permisos de cada pieza | La pila 1 es kind: habría que escribir otra |
 | Entrada con nombre, TLS e identidad de quien pide | Un puerto del nodo; cualquiera que llegue puede pedir un trabajo |
 | Estado remoto con candado | Estado local: sirve para una persona |
-| La llave en una bóveda, con rotación | Se pasa por variable |
+| Las llaves en una bóveda, con rotación | Se pasan por variable |
 | Respaldos de la base y su restauración ensayada | No hay. Tres réplicas no son un respaldo: copian también los errores |
 | A quién avisar y en qué turno | Las alarmas suenan y nadie contesta |
 | Crecer solo con la carga | Réplicas fijas |

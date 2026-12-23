@@ -93,6 +93,10 @@ La línea que sostiene el proyecto está entre `ENVIADO` y `ACUSADO`. El primero
 canal») y el segundo sólo lo puede afirmar quien recibe («lo tengo»), con nombre y hora. El emisor no puede acusar sus
 propios envíos: sería el mismo dato contado dos veces.
 
+Falta una flecha en el dibujo, la menos obvia: de `FALLIDO` también se llega a `ACUSADO`. Que el emisor no oyera la
+respuesta no quiere decir que no llegó, y el receptor sabe mejor que él lo que tiene
+([ADR 0012](adr/0012-a-que-acuse-se-le-cree.md)).
+
 ```python
 ESTADOS_ABIERTOS = {PENDIENTE, ENVIADO}                 # todavía deben algo
 ESTADOS_PROBLEMA = {SIN_ACUSE, FALLIDO, RECHAZADO}      # necesitan a una persona

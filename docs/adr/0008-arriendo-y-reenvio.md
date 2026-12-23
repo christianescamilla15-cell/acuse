@@ -14,12 +14,16 @@ al menos una, y que el receptor reconozca la repetida.
   lento no deja filas bloqueadas, y si el proceso muere, su lote queda libre solo al vencer.
 - **El resultado lo asienta quien todavía tiene el arriendo.** Un proceso que se congeló y despierta tarde trae un
   arriendo viejo: lo que quiera escribir se descarta. Sin eso pisaría lo que ya hizo su relevo.
-- **El arriendo alcanza para el peor caso o el proceso no arranca.** `⌈lote ÷ hilos⌉ × espera por envío < arriendo` se
-  comprueba al iniciar. Es la clase de error que no falla en pruebas y duplica envíos con la primera lentitud.
+- **El arriendo alcanza para el peor caso o el proceso no arranca.** `⌈lote ÷ hilos⌉ × 3 × espera < arriendo` se
+  comprueba al iniciar. Son tres porque la espera vale para cada paso de un envío: conectar, escribir y oír la respuesta.
+  Es la clase de error que no falla en pruebas y duplica envíos con la primera lentitud.
 - **Un «sí» del receptor abre un plazo, no cierra nada.** Si vence sin acuse, se manda lo mismo: mismos bytes, misma clave.
   Cada reenvío espera el doble, hasta ocho veces el plazo: a quien está atrasado no se le ayuda insistiendo.
 - **El acuse trae la huella de lo que GUARDÓ.** Si guardó otra cosa, no es esta entrega.
-- **Lo que el receptor nunca va a aceptar se aparta** y espera a una persona. Reintentarlo sería insistir en un error.
+- **Lo que el receptor nunca va a aceptar se aparta** y espera a una persona. Son los códigos que hablan del pago: 400,
+  413, 415 y 422. Los que hablan de la puerta (una redirección, 401, 403, 404) se reintentan: suelen ser de alguien que
+  movió algo del otro lado, y apartar por eso todo lo de un banco dejaría cientos de pagos por reabrir a mano. El 409
+  también: es lo que contesta quien todavía está procesando la primera copia.
 
 ## Lo que le pide al receptor
 Dos cosas: reconocer una clave repetida, y confirmar lo que ya guardó. Son condiciones, no recomendaciones: **a quien no
@@ -28,7 +32,8 @@ reconozca la clave no se le puede conectar así**, porque un reenvío sería un 
 ## Cómo se comprobó
 `tests/test_servicio_muertes.py` mata al despachador y al banco en cada punto en que pueden morir, dos veces seguidas:
 144 historias, ninguna pierde ni duplica un pago. La misma prueba corre un emisor que se conforma con el 202: en esas
-mismas historias pierde 17. Con procesos, red y base de verdad, lo repite `laboratorio/caos.py`.
+mismas historias pierde 17. Con procesos, red y base de verdad, lo repite `laboratorio/caos.py`: congela al banco para
+encontrar a un despachador con envíos a medias, lo mata ahí y espera a que otro los termine.
 
 ## Consecuencias
 - Hay envíos repetidos en la red, y pueden llegar en otro orden. Está bien para pagos independientes; no lo estaría para

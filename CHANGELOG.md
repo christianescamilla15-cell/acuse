@@ -10,12 +10,14 @@ los da por entregados hasta que el receptor confirma lo que guardó.
 ### Agregado
 - El servicio (`acuse/servicio/`): API, despachadores y migraciones sobre PostgreSQL, con el contrato en
   `docs/api/servicio.json`. Una sola transacción para aceptar, arriendo para mandar, reenvío hasta que confirmen y acuse
-  firmado con la huella de lo guardado (ADR 0007 y 0008).
+  firmado con la huella de lo guardado (ADR 0007 y 0008). Cada banco firma con su propia llave y sólo confirma lo suyo
+  (ADR 0012).
+- Lo que un banco nunca va a aceptar se aparta: una persona lo reabre o lo cierra, con su nombre.
 - La plataforma (`plataforma/`): un clúster desechable y todo lo que corre en él, en dos pilas de Terraform con sus
   pruebas y tres charts. Red cerrada por omisión, nivel `restricted`, tres instancias de base con réplica síncrona
   (ADR 0010).
 - Objetivos, alarmas y tablero (`plataforma/observabilidad/`), con cada alarma probada sonando (ADR 0009).
-- El laboratorio (`laboratorio/`): bancos simulados que contestan que sí y guardan después, carga constante, siete fallas
+- El laboratorio (`laboratorio/`): bancos simulados que contestan que sí y guardan después, carga constante, ocho fallas
   provocadas y un cuadre de tres cuentas al centavo que se prueba a sí mismo. Corre completo en `plataforma.yml`.
 - Un cortacircuitos en la API: con la base caída contesta 503 en el momento, en vez de dejar colgadas las peticiones, que
   fue lo que enseñó la primera corrida del laboratorio (ADR 0011).
@@ -30,6 +32,8 @@ los da por entregados hasta que el receptor confirma lo que guardó.
 - La imagen tiene dos etapas finales: el producto (la de siempre) y los bancos simulados (`--target laboratorio`).
 - El README presenta el servicio, en español y en inglés. La explicación del modelo y el guion de la demo pasan a
   `docs/modelo.md`.
+- Un acuse del receptor también vale sobre una entrega `FALLIDO`: que no se oyera su respuesta no quiere decir que no le
+  llegó (ADR 0012).
 
 ## [0.2.0] · 2026-11-24
 

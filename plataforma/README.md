@@ -1,8 +1,8 @@
 # La plataforma
 
-El servicio completo en un clúster de tu máquina: tres réplicas de la API, un despachador por banco, PostgreSQL con dos
-réplicas, dos bancos simulados, Prometheus y Grafana. Se levanta con dos `apply`, se rompe con un comando y se tira con
-otro. No necesita cuenta de nube ni cuesta nada.
+El servicio completo en un clúster de tu máquina: tres réplicas de la API, dos despachadores para cada banco, PostgreSQL
+con dos réplicas, dos bancos simulados, Prometheus y Grafana. Se levanta con dos `apply`, se rompe con un comando y se
+tira con otro. No necesita cuenta de nube ni cuesta nada.
 
 ```
 cluster/          pila 1: el clúster (kind)
@@ -28,7 +28,7 @@ export KUBECONFIG=$(terraform -chdir=plataforma/cluster output -raw kubeconfig)
 export TF_VAR_kubeconfig=$KUBECONFIG
 export TF_VAR_contexto=$(terraform -chdir=plataforma/cluster output -raw contexto)
 export TF_VAR_version_acuse=$version TF_VAR_version_banco=$version
-export TF_VAR_llave_acuses=$(openssl rand -hex 32)
+export TF_VAR_llaves_acuses="{\"banco-norte\": \"$(openssl rand -hex 32)\", \"banco-sur\": \"$(openssl rand -hex 32)\"}"
 
 terraform -chdir=plataforma/servicios init
 terraform -chdir=plataforma/servicios apply
@@ -52,7 +52,7 @@ curl -s localhost:30080/v1/entregas/<entrega>        # su historia completa, has
 
 ```bash
 pip install -r requirements.txt
-python -m laboratorio.caos --salida evidencia            # unos 15 minutos
+python -m laboratorio.caos --salida evidencia            # unos 20 minutos
 ```
 
 Manda 40 pagos por segundo y mientras tanto:
@@ -60,16 +60,18 @@ Manda 40 pagos por segundo y mientras tanto:
 | Falla | Qué tiene que pasar |
 |---|---|
 | Muere una réplica de la API | Las otras dos siguen aceptando |
-| Muere un despachador | El otro termina lo que dejó a medias |
+| Muere un despachador con envíos a medias | Al vencerse su turno, otro los termina |
 | Muere el banco con pagos en memoria | Ya había dicho que sí; sin acuse, se le mandan otra vez |
 | Muere la base primaria | Otra toma el mando con todo lo aceptado |
 | Alguien borra a mano una regla de red | Los envíos se ven bien y aun así suena la alarma; Terraform dice qué falta y lo repone |
 | Se despliega una versión que no arranca | No llega a atender a nadie y Helm regresa a la anterior |
 | Se vacía el nodo de la base primaria | Entrega el mando antes de irse |
+| Kubernetes deja de contestar 40 segundos | Nada se detiene, tampoco la base: ningún pago pasa por él |
 
 Al final junta tres cuentas llevadas por separado —la del cliente, la de Acuse y la de cada banco, estas dos leídas con
-`psql`— y exige que den lo mismo al centavo. También comprueba que `terraform plan` no encuentra diferencias y que la
-llave no quedó en el estado. Sale con error si algo de eso no se cumple, y deja todo en `evidencia/`.
+`psql`— y exige que den lo mismo al centavo. También comprueba que lo que corre es lo que está escrito, en Terraform y
+dentro del chart, que ninguna llave quedó en el estado y que cada banco tiene sólo la suya. Sale con error si algo de eso
+no se cumple, y deja todo en `evidencia/`.
 
 ## Tirarla
 

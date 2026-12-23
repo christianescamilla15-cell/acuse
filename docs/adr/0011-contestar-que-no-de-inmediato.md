@@ -24,7 +24,7 @@ sola petición a probar; si le contestan, pasan todas.
 - **Un desenlace viejo no cuenta.** La petición que se quedó colgada de la primaria muerta falla cuando ya contesta la
   nueva; si eso abriera el circuito, la recuperación tendría recaídas.
 - **Esperas más cortas**: 1 s por una conexión libre, 2 s para conectarse y 3 s para dar por muerta una conexión callada.
-  Sumadas caben en la paciencia del cliente.
+  Es raro que a una misma petición le toquen las tres. Si le tocan, el cliente se cansa antes y repite con su clave.
 - **El 503 trae `Retry-After: 1`** y el cliente del laboratorio lo respeta, como haría uno de verdad.
 
 ## Qué se descartó

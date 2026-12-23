@@ -19,7 +19,8 @@ confirmado, el día que no llega casi nada el tablero dice 100 %.
 
 **Una alarma principal: la edad de la más vieja sin confirmar.** Más de 60 s (el doble de lo prometido) durante 30 s. Se
 lee de la base cada vez que Prometheus pregunta, no de un contador: así también crece cuando los despachadores están
-muertos, que es cuando un contador de «enviados» se queda quieto y nadie lo nota.
+muertos, que es cuando un contador de «enviados» se queda quieto y nadie lo nota. Las apartadas no cuentan para esa edad:
+esperan a una persona y tienen su propia alarma. Si contaran, una sola dejaría ésta encendida y taparía a las demás.
 
 **Las de presupuesto avisan por velocidad**, con dos ventanas: una larga para no despertar por un parpadeo y una corta para
 no despertar por algo que ya pasó.
@@ -39,5 +40,5 @@ más vieja.
 - Los contadores viven en cada pod: lo contado entre la última lectura y su muerte se pierde. Para avisar da igual. Para
   decir «se cumplió» no se usan: el laboratorio lo calcula de las cuentas.
 - Falta a quién avisarle: en el laboratorio las alarmas se ven en Prometheus, no hay Alertmanager ni guardia.
-- Un presupuesto mensual no se puede demostrar en un clúster que vive 25 minutos. Esas cuatro alarmas están probadas sólo
-  con series inventadas.
+- Un presupuesto mensual no se puede demostrar en un clúster que vive 25 minutos. De esas cuatro alarmas, en el
+  laboratorio suena una (aceptar, la rápida); las otras tres están probadas sólo con series inventadas.

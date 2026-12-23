@@ -95,7 +95,7 @@ ni el orquestador de la demo:
 | Capa | Módulos | Puede importar | Terceros permitidos |
 |---|---|---|---|
 | dominio | `ajustes`, `corte`, `mensajes`, `firma` | dominio | ninguno (biblioteca estándar) |
-| infraestructura | `tablas`, `esquema`, `migraciones` | dominio, infraestructura | SQLAlchemy, Alembic |
+| infraestructura | `base`, `tablas`, `esquema`, `migraciones` | dominio, infraestructura | SQLAlchemy, Alembic |
 | transacciones | `libro` | dominio, infraestructura | SQLAlchemy |
 | salida | `envio` | dominio | httpx2 |
 | procesos | `medidas`, `api`, `despachador`, `__main__` | todas las anteriores | la de cada uno |
@@ -105,8 +105,9 @@ nada de `acuse`: quien revisa si se perdió dinero no puede usar las cuentas del
 
 ## 5. La entrega como máquina de estados
 
-Tabla completa (18 transiciones válidas y 18 inválidas, todas probadas) en `acuse/estados.py` y
-`tests/test_maquina_estados.py`; decisión en [ADR 0004](../adr/0004-maquina-de-estados-por-eventos.md).
+Tabla completa (19 transiciones válidas y 17 inválidas, todas probadas) en `acuse/estados.py` y
+`tests/test_maquina_estados.py`; decisiones en [ADR 0004](../adr/0004-maquina-de-estados-por-eventos.md) y
+[ADR 0012](../adr/0012-a-que-acuse-se-le-cree.md).
 
 ```mermaid
 stateDiagram-v2
@@ -116,6 +117,7 @@ stateDiagram-v2
   PENDIENTE --> ENVIADO: DEPOSITO
   PENDIENTE --> ACUSADO: ACUSE_INMEDIATO
   ENVIADO --> ACUSADO: ACUSE_RECEPTOR
+  FALLIDO --> ACUSADO: ACUSE_RECEPTOR (llegó, aunque no se oyera)
   ENVIADO --> SIN_ACUSE: VENCIMIENTO
   RECHAZADO --> ENVIADO: reintento (mismos eventos de despacho)
   FALLIDO --> ENVIADO: reintento
@@ -125,8 +127,9 @@ stateDiagram-v2
 
 ## 6. El servicio
 
-Cada recuadro es un espacio de Kubernetes cerrado por omisión; cada flecha es una regla de red con nombre. No hay más
-caminos que éstos.
+Cada recuadro es un espacio de Kubernetes cerrado por omisión; cada flecha es una regla de red con nombre. Éstos son los
+caminos de un pago. Además, las bases, su operador y Prometheus hablan con la API de Kubernetes, y el operador con todas
+las bases.
 
 ```mermaid
 flowchart LR
@@ -151,7 +154,7 @@ flowchart LR
 
   dn -->|"POST, misma clave<br/>en cada intento"| bn
   ds --> bs
-  bn -->|"acuse firmado con la huella<br/>de lo que guardó"| api
+  bn -->|"acuse firmado con su llave:<br/>la huella de lo que guardó"| api
   bs --> api
 
   subgraph observatorio [observatorio]
@@ -190,6 +193,8 @@ sequenceDiagram
 | ¿Y si lo perdido era sólo la respuesta? | Le llega dos veces; reconoce la clave y abona una |
 | ¿Y si se muere la base? | Asume el mando otra que tenga todo lo confirmado ([ADR 0007](../adr/0007-postgresql-y-bandeja-de-salida.md)); mientras tanto, 503 de inmediato ([ADR 0011](../adr/0011-contestar-que-no-de-inmediato.md)) |
 | ¿Y si todo contesta bien y nada llega? | Suena por la edad de la más vieja, no por errores ([ADR 0009](../adr/0009-objetivos-y-alarmas.md)) |
+| ¿Y si un banco confirma lo de otro? | No cuenta: cada uno firma con su llave y sólo confirma lo que se le mandó ([ADR 0012](../adr/0012-a-que-acuse-se-le-cree.md)) |
+| ¿Y si deja de contestar Kubernetes? | Nada: ningún pago pasa por él, y las bases se preguntan entre ellas si siguen ahí ([ADR 0007](../adr/0007-postgresql-y-bandeja-de-salida.md)) |
 
 Cómo se levanta y se rompe: [plataforma/README.md](../../plataforma/README.md).
 
@@ -198,4 +203,5 @@ Cómo se levanta y se rompe: [plataforma/README.md](../../plataforma/README.md).
 [`docs/adr/`](../adr/): 0001 registrar decisiones · 0002 acuse verificable del receptor · 0003 ruteo explícito ·
 0004 máquina de estados por eventos · 0005 cifras control con oráculo independiente · 0006 SQLite como
 persistencia de la demo · 0007 PostgreSQL y bandeja de salida · 0008 arriendo y reenvío · 0009 objetivos y alarmas ·
-0010 dos pilas de Terraform y lo que no cubren · 0011 con la base caída, contestar que no de inmediato.
+0010 dos pilas de Terraform y lo que no cubren · 0011 con la base caída, contestar que no de inmediato ·
+0012 a qué acuse se le cree.
