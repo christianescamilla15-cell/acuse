@@ -12,6 +12,7 @@ Cada falla dice qué debía pasar y cuánto rato puede quedarse el cliente sin q
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import itertools
 import json
@@ -144,6 +145,11 @@ def columna(consulta: str) -> list[str]:
     return sql(consulta).split()[1:]
 
 
+def secreto(nombre: str, espacio: str) -> dict[str, str]:
+    datos = json.loads(kubectl("-n", espacio, "get", "secret", nombre, "-o", "json"))["data"]
+    return {clave: base64.b64decode(valor).decode() for clave, valor in datos.items()}
+
+
 def en_el_nodo(nodo: str, *orden: str) -> str:
     return correr("docker", "exec", nodo, *orden)
 
@@ -156,7 +162,7 @@ def contenedores_de(pod: str, espacio: str, nodo: str) -> list[str]:
 
 
 def avisarle_a(pod: str, espacio: str = ACUSE) -> Callable[[str], str]:
-    """Para mandarle señales al proceso de un pod desde su nodo: STOP lo congela y CONT lo suelta."""
+    """Para mandarle señales al proceso de un pod desde su nodo: STOP lo congela, CONT lo suelta y KILL lo mata."""
     nodo = nodo_de(pod, espacio)
     dentro = json.loads(en_el_nodo(nodo, "crictl", "inspect", contenedores_de(pod, espacio, nodo)[0]))
     return lambda senal: en_el_nodo(nodo, "bash", "-c", f"kill -{senal} {int(dentro['info']['pid'])}")
@@ -248,25 +254,28 @@ class Laboratorio:
         return {"pod": victima, "completa_en_s": esperar("hay 3 réplicas de la API", lambda: listos(API) >= 3, 90)}
 
     def muere_un_despachador(self) -> dict:
-        """Con entregas en la mano. Matarlo sin más casi siempre lo encuentra desocupado, y eso no prueba nada: se le
-        congela hasta que la base diga que tiene algo tomado, y entonces sí."""
+        """Con envíos a medias. Le duran milésimas: buscarlo así casi siempre lo encuentra desocupado, y matarlo
+        desocupado no prueba nada. Por eso antes se congela a su banco, que recibe la llamada y no la contesta."""
         canal = f"acuse/canal={CORTADO}"
         victima = pods(canal)[0]["metadata"]["name"]
-        senal, tomadas = avisarle_a(victima), []
-        for _ in range(60):
-            senal("STOP")
-            tomadas = columna(f"select entrega_id from salidas where arriendo like '{victima}:%'")
-            if tomadas:
-                break
-            senal("CONT")
-            time.sleep(0.1)
-        exigir(tomadas, "en 60 intentos nunca se le encontró con una entrega tomada")
-        matar(victima)
-        suyas = ", ".join(f"'{entrega}'" for entrega in tomadas)
-        pendientes = f"select entrega_id from salidas where abierta and entrega_id in ({suyas})"
-        confirmadas = esperar("el otro termina lo que éste tenía tomado", lambda: not columna(pendientes), 60)
+        en_la_mano = f"select entrega_id from salidas where arriendo like '{victima}:%' and proximo_intento > now()"
+        al_despachador = avisarle_a(victima)
+        al_banco = [avisarle_a(pod["metadata"]["name"], CORTADO) for pod in pods(BANCO, CORTADO)]
+        try:
+            for senal in al_banco:
+                senal("STOP")
+            esperar("está a la mitad de un envío", lambda: columna(en_la_mano), 15, 0.2)
+            al_despachador("KILL")
+            suyas = columna(en_la_mano)         # el reemplazo tarda segundos en arrancar: esto es lo que dejó el muerto
+        finally:
+            for senal in al_banco:
+                senal("CONT")
+        exigir(suyas, "cuando murió no tenía nada en la mano")
+        lista = ", ".join(f"'{entrega}'" for entrega in suyas)
+        sin_confirmar = f"select entrega_id from salidas where abierta and entrega_id in ({lista})"
+        confirmadas = esperar("otro termina lo que éste dejó a medias", lambda: not columna(sin_confirmar), 60)
         esperar("hay 2 despachadores", lambda: listos(canal) >= 2, 90)
-        return {"pod": victima, "tenia_tomadas": len(tomadas), "confirmadas_en_s": confirmadas}
+        return {"pod": victima, "dejo_a_medias": len(suyas), "confirmadas_en_s": confirmadas}
 
     def muere_un_banco(self) -> dict:
         victimas = [p["metadata"]["name"] for p in pods(BANCO, VECINO)]
@@ -411,16 +420,19 @@ class Laboratorio:
                 max((b - a for a, b in ratos if b > falla.segundo and a < fin), default=0.0), 1)
 
     def revisar_terraform(self) -> dict:
-        """Después de todo: lo que corre es lo que está escrito, y la llave no quedó en ningún archivo de Terraform."""
+        """Después de todo: lo que corre es lo que está escrito, y las llaves están sólo donde deben."""
         codigo, plan = self.terraform("plan", "-detailed-exitcode", codigos=(0, 2))
         textos = [p.read_text(encoding="utf-8", errors="replace")
                   for p in Path(self.pila).rglob("*") if p.is_file() and "tfstate" in p.name]
+        llaves = json.loads(os.environ["TF_VAR_llaves_acuses"])
         return {
             "sin_diferencias": codigo == 0, "diferencias": "" if codigo == 0 else plan[-1500:],
             "archivos_de_estado": len(textos),
             # Para saber que la búsqueda sí encuentra lo que busca: el nombre del secreto está; su valor, no.
-            "el_nombre_del_secreto_esta": any("llave-acuses" in t for t in textos),
-            "la_llave_esta": any(os.environ["TF_VAR_llave_acuses"] in t for t in textos),
+            "el_nombre_del_secreto_esta": any("llaves-acuses" in t for t in textos),
+            "alguna_llave_esta": any(llave in t for t in textos for llave in llaves.values()),
+            "cada_banco_tiene_solo_la_suya": all(
+                list(secreto("llave-acuses", banco).values()) == [llave] for banco, llave in llaves.items()),
         }
 
     def revisar_helm(self) -> dict:
@@ -501,8 +513,9 @@ def resumen(e: dict) -> str:
         f"{c['a_tiempo_s']} s {metas['confirmar']['logrado']:.3%} (meta 99 %). Son metas de un mes; "
         f"{len(e['fallas'])} fallas en {conf['segundos'] / 60:.0f} minutos las rompen, y para eso está la alarma de "
         "presupuesto.",
-        f"- Terraform al final: {'sin diferencias' if tf['sin_diferencias'] else '**CON DIFERENCIAS**'}; la llave "
-        f"{'**ESTÁ**' if tf['la_llave_esta'] else 'no está'} en su estado.",
+        f"- Terraform al final: {'sin diferencias' if tf['sin_diferencias'] else '**CON DIFERENCIAS**'}; "
+        f"{'**HAY LLAVES**' if tf['alguna_llave_esta'] else 'ninguna llave'} en su estado. Cada banco tiene "
+        f"{'sólo su llave' if tf['cada_banco_tiene_solo_la_suya'] else '**MÁS QUE SU LLAVE**'}.",
         f"- El chart al final: {'sin diferencias' if helm['sin_diferencias'] else '**CON DIFERENCIAS**'}. Un cambio a "
         f"mano adentro {'se nota' if helm['un_cambio_a_mano_se_nota'] else '**NO se nota**'} con `kubectl diff` y "
         f"{'también' if helm['terraform_lo_nota'] else 'no'} con `terraform plan`.", "",
@@ -515,7 +528,8 @@ def resumen(e: dict) -> str:
             f"| {f['segundo']:.0f} | {f['nombre']} | {f['se_esperaba']} | {'sí' if f['cumplio'] else '**no**'} "
             f"| {f['peticiones_mal']} | {f['sin_aceptar_s']} | {medido} |")
     notadas = ", ".join(f"{k}: {'se notó' if v else '**NO**'}" for k, v in c["control_negativo"].items())
-    lineas += ["", f"El cuadre se prueba a sí mismo alterando una fila de cada manera. {notadas}.", ""]
+    cuantas = len(c["control_negativo"])
+    lineas += ["", f"El cuadre se prueba a sí mismo con {cuantas} copias descompuestas de las cuentas. {notadas}.", ""]
     return "\n".join(lineas)
 
 
@@ -530,8 +544,9 @@ def problemas(e: dict) -> list[str]:
             (not cuentas["cuadra"], "las cuentas no cuadran"),
             (not cuentas["carga_sin_contradicciones"], "el servicio se contradijo ante el cliente"),
             (not tf["sin_diferencias"], "quedaron diferencias entre lo escrito y lo que corre"),
-            (tf["la_llave_esta"], "la llave quedó en el estado de Terraform"),
-            (not tf["el_nombre_del_secreto_esta"], "la búsqueda de la llave no halla ni el nombre del secreto"),
+            (tf["alguna_llave_esta"], "una llave quedó en el estado de Terraform"),
+            (not tf["el_nombre_del_secreto_esta"], "la búsqueda de las llaves no halla ni el nombre del secreto"),
+            (not tf["cada_banco_tiene_solo_la_suya"], "un banco tiene una llave que no es la suya"),
             (not helm["sin_diferencias"], "lo que corre no es lo que pidió el chart"),
             (not helm["un_cambio_a_mano_se_nota"], "la comparación con el chart no nota un cambio hecho a mano"),
         ) if esta_mal),
@@ -552,7 +567,8 @@ def main() -> int:
     time.sleep(20)
     for nombre, se_esperaba, paso, *tope_y_calma in (
         ("Muere una réplica de la API", "Las otras dos siguen aceptando", lab.muere_una_api),
-        ("Muere un despachador con entregas en la mano", "El otro las termina", lab.muere_un_despachador),
+        ("Muere un despachador con envíos a medias", "Al vencerse su turno, otro los termina",
+         lab.muere_un_despachador),
         ("Muere el banco con pagos en memoria", "Ya había dicho que sí; sin acuse, se le mandan otra vez",
          lab.muere_un_banco),
         # La que sigue se compara contra lo normal, y las medidas de un minuto tardan en olvidar ésta.

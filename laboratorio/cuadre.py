@@ -6,8 +6,9 @@
     Acuse         lo que dice su base                    (exportada con psql, no con el código del servicio)
     cada banco    lo que quedó abonado en la suya        (igual)
 
-Sólo biblioteca estándar y sólo centavos enteros. Y se prueba a sí mismo: con ``--control-negativo`` altera una fila de
-cada manera posible y exige que cada alteración salga a la luz. Un cuadre que nunca falla no está mirando nada.
+Sólo biblioteca estándar y sólo centavos enteros. Y se prueba a sí mismo: con ``--control-negativo`` descompone una
+copia de las cuentas, una vez por cada cosa que revisa, y exige que salga a la luz. Un cuadre que nunca falla no mira
+nada.
 """
 from __future__ import annotations
 
@@ -23,6 +24,9 @@ from datetime import datetime
 from pathlib import Path
 
 A_TIEMPO_S = 30
+# A qué banco debía llegar lo que pidió el cliente. Se escribe aquí en vez de preguntárselo a Acuse: si un día lo manda
+# al banco que no es, sus propias cuentas dirían que todo está en orden.
+DESTINOS = {"NORTE": "banco-norte", "SUR": "banco-sur"}
 Fila = dict[str, str]
 
 
@@ -68,8 +72,11 @@ def cuadrar(cuentas: Cuentas) -> Informe:
     en_acuse = {f["clave"]: f for f in cuentas.acuse}
     abonos = {f["clave"]: (banco, f) for banco, filas in cuentas.bancos.items() for f in filas}
 
-    # 1. Todo lo que al cliente le dijeron «aceptado» está en Acuse, con su importe.
+    # 1. Todo lo que al cliente le dijeron «aceptado» está en Acuse, con su importe, y llegó al banco que él pidió.
     for pedido in confirmados:
+        llego_a = abonos.get(pedido["entrega"], (None,))[0]
+        if llego_a not in (None, DESTINOS[pedido["destino"]]):
+            informe.anotar("BANCO_EQUIVOCADO", f"{pedido['clave']}: pidió {pedido['destino']} y llegó a {llego_a}")
         guardado = en_acuse.get(pedido["clave"])
         if guardado is None:
             informe.anotar("PERDIDO", f"{pedido['clave']}: se le aceptó al cliente y Acuse no lo tiene")
@@ -159,29 +166,43 @@ def _banco(c: Cuentas) -> list[Fila]:
     return next(filas for filas in c.bancos.values() if filas)
 
 
-def _mover_de_banco(c: Cuentas) -> None:
-    origen = _banco(c)
-    destino = next((filas for filas in c.bancos.values() if filas is not origen), None)
-    fila = origen.pop()
-    if destino is None:
-        c.bancos["otro"] = [fila]
-    else:
-        destino.append(fila)
+def _aceptado(c: Cuentas) -> Fila:
+    return next(f for f in c.cliente if f["entrega"])
 
 
-ALTERACIONES: dict[str, tuple[str, Callable[[Cuentas], None]]] = {
-    "un abono que falta en el banco": ("NO_LLEGO", lambda c: _banco(c).pop() and None),
+def _un_centavo_mas(fila: Fila) -> None:
+    fila["centavos"] = str(int(fila["centavos"]) + 1)
+
+
+def _mover_de_banco(c: Cuentas, *, y_acuse_dice_lo_mismo: bool = False) -> None:
+    origen = next(banco for banco, filas in c.bancos.items() if filas)
+    destino = next((banco for banco in c.bancos if banco != origen), "banco-otro")
+    fila = c.bancos[origen].pop()
+    c.bancos.setdefault(destino, []).append(fila)
+    if y_acuse_dice_lo_mismo:
+        next(f for f in c.acuse if f["entrega"] == fila["clave"])["canal"] = destino
+
+
+#: Cada una, con el motivo por el que tiene que salir a la luz.
+ALTERACIONES: dict[str, tuple[str, Callable[[Cuentas], object]]] = {
+    "un abono que falta en el banco": ("NO_LLEGO", lambda c: _banco(c).pop()),
     "un abono repetido con otra clave": (
         "DUPLICADO", lambda c: _banco(c).append({**_banco(c)[0], "clave": "otra-clave"})),
-    "un centavo de más en el banco": (
-        "IMPORTE_DISTINTO", lambda c: _banco(c)[0].update(centavos=str(int(_banco(c)[0]["centavos"]) + 1))),
+    "un abono que nadie mandó": (
+        "SOBRANTE", lambda c: _banco(c).append({**_banco(c)[0], "clave": "nadie", "referencia": "nadie"})),
+    "un centavo de más en el banco": ("IMPORTE_DISTINTO", lambda c: _un_centavo_mas(_banco(c)[0])),
+    "un centavo de más en lo que pidió el cliente": ("IMPORTE_DISTINTO", lambda c: _un_centavo_mas(_aceptado(c))),
     "un abono que fue al otro banco": ("BANCO_EQUIVOCADO", _mover_de_banco),
-    "un aceptado que Acuse no tiene": ("PERDIDO", lambda c: c.cliente.append({**c.cliente[0], "clave": "perdido"})),
+    "un pago que Acuse mandó al banco que no era": (
+        "BANCO_EQUIVOCADO", lambda c: _mover_de_banco(c, y_acuse_dice_lo_mismo=True)),
+    "la misma clave con otro contenido": ("CONFLICTO", lambda c: _banco(c)[0].update(conflictos="1")),
+    "un aceptado que Acuse no tiene": ("PERDIDO", lambda c: c.cliente.append({**_aceptado(c), "clave": "perdido"})),
+    "un id que no es el que se le dio al cliente": ("OTRA_ENTREGA", lambda c: _aceptado(c).update(entrega="otra")),
     "una entrega que nadie pidió": (
         "SOBRANTE", lambda c: c.acuse.append({**c.acuse[0], "clave": "nadie", "entrega": "nadie"})),
     "una entrega que quedó sin confirmar": ("SIN_CONFIRMAR", lambda c: c.acuse[0].update(estado="ENVIADO")),
     "las tres cuentas vacías": (
-        "SIN_REGISTROS", lambda c: (c.cliente.clear(), c.acuse.clear(), c.bancos.clear()) and None),
+        "SIN_REGISTROS", lambda c: (c.cliente.clear(), c.acuse.clear(), c.bancos.clear())),
 }
 
 

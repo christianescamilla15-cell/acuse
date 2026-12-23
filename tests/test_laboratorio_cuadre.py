@@ -1,7 +1,9 @@
-"""El cuadre tiene que fallar cuando debe: aquí se le altera la verdad de cada manera posible."""
+"""El cuadre tiene que fallar cuando debe: aquí se le altera la verdad, una vez por cada cosa que revisa."""
 from __future__ import annotations
 
+import inspect
 import json
+import re
 import subprocess
 import sys
 
@@ -18,7 +20,7 @@ def cuentas(n: int = 6) -> Cuentas:
     for i in range(n):
         canal = "banco-norte" if i % 2 else "banco-sur"
         comun = {"referencia": f"LIQ-{i}", "centavos": str(1000 + i), "moneda": "MXN"}
-        cliente.append({**comun, "clave": f"clave-{i}", "entrega": f"e{i}"})
+        cliente.append({**comun, "clave": f"clave-{i}", "entrega": f"e{i}", "destino": "NORTE" if i % 2 else "SUR"})
         acuse.append({**comun, "clave": f"clave-{i}", "entrega": f"e{i}", "canal": canal, "estado": "ACUSADO",
                       "aceptada_en": "2026-12-23 10:00:00+00", "acusada_en": f"2026-12-23 10:00:{i * 10:02d}+00",
                       "primer_desenlace": "enviado"})
@@ -36,6 +38,21 @@ def test_tres_cuentas_iguales_cuadran_y_dan_sus_cifras():
 @pytest.mark.parametrize("alteracion", ALTERACIONES)
 def test_cada_alteracion_sale_a_la_luz_por_su_motivo(alteracion):
     assert control_negativo(cuentas())[alteracion]
+
+
+def test_el_control_negativo_cubre_cada_motivo_del_cuadre():
+    """Una revisión nueva sin su alteración sería una que nadie ha visto fallar."""
+    motivos = set(re.findall(r'anotar\(\s*"([A-Z_]+)"', inspect.getsource(cuadrar)))
+    assert motivos - {motivo for motivo, _ in ALTERACIONES.values()} == {"SUMAS"}, "la de sumas repite a las demás"
+
+
+def test_solo_el_cliente_sabe_a_que_banco_iba():
+    """Si Acuse se equivoca de banco, él y el banco están de acuerdo: lo delata la cuenta del cliente."""
+    c = cuentas()
+    for fila in (c.acuse[0], c.acuse[1]):
+        fila["canal"] = {"banco-norte": "banco-sur", "banco-sur": "banco-norte"}[fila["canal"]]
+    c.bancos["banco-norte"][0], c.bancos["banco-sur"][0] = c.bancos["banco-sur"][0], c.bancos["banco-norte"][0]
+    assert [t for t, _ in cuadrar(c).hallazgos] == ["BANCO_EQUIVOCADO"] * 2
 
 
 def test_lo_que_se_pidio_sin_respuesta_puede_estar_o_no_pero_si_esta_tuvo_que_llegar():

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,8 @@ BUENA = {
             "centavos_que_se_habrian_perdido": {"MXN": 4500}, "control_negativo": {"un centavo de más": True},
         },
     },
-    "terraform": {"sin_diferencias": True, "la_llave_esta": False, "el_nombre_del_secreto_esta": True},
+    "terraform": {"sin_diferencias": True, "alguna_llave_esta": False, "el_nombre_del_secreto_esta": True,
+                  "cada_banco_tiene_solo_la_suya": True},
     "helm": {"sin_diferencias": True, "un_cambio_a_mano_se_nota": True, "terraform_lo_nota": False},
     "objetivos": {"aceptar": {"logrado": 0.99}, "confirmar": {"logrado": 0.985}},
     "fallas": [{
@@ -43,7 +45,8 @@ def test_una_corrida_buena_no_tiene_problemas_y_su_resumen_da_las_cifras():
     (("cuentas", "cuadra"), False, "no cuadran"),
     (("cuentas", "carga_sin_contradicciones"), False, "se contradijo"),
     (("terraform", "sin_diferencias"), False, "diferencias"),
-    (("terraform", "la_llave_esta"), True, "la llave quedó"),
+    (("terraform", "alguna_llave_esta"), True, "una llave quedó"),
+    (("terraform", "cada_banco_tiene_solo_la_suya"), False, "no es la suya"),
     (("terraform", "el_nombre_del_secreto_esta"), False, "ni el nombre"),
     (("helm", "sin_diferencias"), False, "no es lo que pidió el chart"),
     (("helm", "un_cambio_a_mano_se_nota"), False, "no nota un cambio"),
@@ -59,6 +62,25 @@ def test_cualquier_cosa_mal_pone_la_corrida_en_rojo(donde, valor, dice):
         lugar = lugar[paso]
     lugar[ultimo] = valor
     assert [p for p in problemas(evidencia) if dice in p] and len(problemas(evidencia)) == 1
+
+
+def test_una_llave_donde_no_debe_estar_se_encuentra(tmp_path, monkeypatch):
+    lab = Laboratorio(str(tmp_path), tmp_path, 1, 10)
+    llaves = {"banco-norte": "llave-del-norte", "banco-sur": "llave-del-sur"}
+    monkeypatch.setenv("TF_VAR_llaves_acuses", json.dumps(llaves))
+    monkeypatch.setattr(lab, "terraform", lambda *_, codigos: (0, ""))
+    repartidas = {banco: {"llave": llave} for banco, llave in llaves.items()}
+    monkeypatch.setattr(caos, "secreto", lambda _, banco: repartidas[banco])
+    estado = tmp_path / "terraform.tfstate"
+
+    estado.write_text('{"name": "llaves-acuses"}')
+    visto = lab.revisar_terraform()
+    assert (visto["alguna_llave_esta"], visto["cada_banco_tiene_solo_la_suya"]) == (False, True)
+
+    estado.write_text('{"name": "llaves-acuses", "data": "llave-del-sur"}')
+    repartidas["banco-norte"]["otra"] = "llave-del-sur"
+    visto = lab.revisar_terraform()
+    assert (visto["alguna_llave_esta"], visto["cada_banco_tiene_solo_la_suya"]) == (True, False)
 
 
 def test_una_falla_que_no_sale_como_se_esperaba_se_anota_y_se_repara_antes_de_seguir(tmp_path, monkeypatch):

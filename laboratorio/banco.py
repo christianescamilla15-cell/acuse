@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx2
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, String, case, create_engine, select, text
 from sqlalchemy.dialects import postgresql, sqlite
@@ -37,6 +37,7 @@ log = logging.getLogger("banco")
 IMPORTE = re.compile(r"^(\d{1,13})\.(\d{2})$")
 # Con cualquiera de estas respuestas ya no hay nada que repetir. Sólo «aun_no_enviada» pide volver a avisar.
 FINALES = {"acusada", "ya_acusada", "tardia", "huella_distinta", "desconocida"}
+APARTADO_S = 5      # más de lo que dura un aviso
 
 
 class Base(DeclarativeBase):
@@ -138,32 +139,42 @@ class Banco:
         })
 
     def avisar(self, maximo: int = 200) -> int:
-        """Confirma a Acuse lo que YA está en la base, con la huella calculada de lo guardado."""
-        with self.fabrica() as ses:
+        """Confirma a Acuse lo que YA está en la base, con la huella calculada de lo guardado.
+
+        Lo aparta, suelta la base y sólo entonces sale a la red: si Acuse tarda, aquí nadie espera por un candado.
+        """
+        with self.fabrica.begin() as ses:
             ahora = self.reloj()
             filas = list(ses.scalars(
                 select(Recibido).where(Recibido.falta_avisar, Recibido.proximo_aviso < ahora)
                 .order_by(Recibido.proximo_aviso).limit(maximo).with_for_update(skip_locked=True)
             ))
-            if not filas:
-                return 0
-            cuerpo = json.dumps({"receptor": self.nombre, "acuses": [
-                {"entrega": f.clave, "huella": huella(f.referencia, f.centavos, f.moneda)} for f in filas
-            ]}).encode()
-            try:
-                respuesta = self.cliente.post(self.url_acuses, content=cuerpo, headers={
-                    "Content-Type": "application/json", "Acuse-Firma": self._firmar(cuerpo)})
-                respuestas = respuesta.json() if respuesta.status_code == 200 else []
-            except (httpx2.HTTPError, ValueError):
-                respuestas = []
-            finales = {r["entrega"] for r in respuestas if r["respuesta"] in FINALES}
             for fila in filas:
+                fila.proximo_aviso = ahora + timedelta(seconds=APARTADO_S)      # si aquí me muero, lo avisa otro
+        if not filas:
+            return 0
+        cuerpo = json.dumps({"receptor": self.nombre, "acuses": [
+            {"entrega": f.clave, "huella": huella(f.referencia, f.centavos, f.moneda)} for f in filas
+        ]}).encode()
+        try:
+            respuesta = self.cliente.post(self.url_acuses, content=cuerpo, headers={
+                "Content-Type": "application/json", "Acuse-Firma": self._firmar(cuerpo)})
+            respuestas = respuesta.json() if respuesta.status_code == 200 else []
+        except (httpx2.HTTPError, ValueError):
+            respuestas = []
+        finales = {r["entrega"] for r in respuestas if r["respuesta"] in FINALES}
+        avisadas = {f.clave: f.veces for f in filas}
+        with self.fabrica.begin() as ses:
+            for fila in ses.scalars(        # en el orden de `guardar`, para no bloquearse entre sí
+                select(Recibido).where(Recibido.clave.in_(avisadas)).order_by(Recibido.clave).with_for_update()
+            ):
+                if fila.veces != avisadas[fila.clave]:
+                    continue                # mientras avisaba llegó otra copia, y ésa también espera su confirmación
                 if fila.clave in finales:
                     fila.falta_avisar = False
                 else:
                     fila.proximo_aviso = ahora + timedelta(seconds=1)
-            ses.commit()
-            return len(finales)
+        return len(finales)
 
     def _firmar(self, cuerpo: bytes) -> str:
         t = int(self.reloj().timestamp())
@@ -194,7 +205,7 @@ def crear_app(banco: Banco, demora_s: float) -> FastAPI:
     app = FastAPI(title=f"Banco simulado · {banco.nombre}", lifespan=vida)
 
     @app.post("/v1/liquidaciones")
-    async def liquidacion(peticion: Request) -> JSONResponse:
+    async def liquidacion(peticion: Request) -> Response:
         try:
             cuerpo = json.loads(await peticion.body())
         except ValueError:
@@ -202,7 +213,7 @@ def crear_app(banco: Banco, demora_s: float) -> FastAPI:
         intento = peticion.headers.get("acuse-intento", "1")
         motivo = banco.recibir(
             peticion.headers.get("idempotency-key", ""), int(intento) if intento.isdigit() else 1, cuerpo)
-        return JSONResponse({"motivo": motivo}, 422) if motivo else JSONResponse({"recibido": True}, 202)
+        return JSONResponse({"motivo": motivo}, 422) if motivo else Response(status_code=202)
 
     @app.get("/salud")
     async def salud() -> dict[str, int]:
