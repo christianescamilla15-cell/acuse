@@ -14,10 +14,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from acuse.api.app import app
+from acuse.servicio.api import crear_app
 
-from apoyo import RAIZ_REPO
+from apoyo import RAIZ_REPO, nueva_bd
+from apoyo_servicio import ajustes
 
 CONTRATO = RAIZ_REPO / "docs" / "api" / "openapi.json"
+CONTRATO_SERVICIO = RAIZ_REPO / "docs" / "api" / "servicio.json"
+servicio = crear_app(nueva_bd(), ajustes())
 METODOS = {"get", "post", "put", "patch", "delete"}
 
 
@@ -33,6 +37,14 @@ def test_el_contrato_versionado_es_el_que_publica_la_app():
     )
 
 
+def test_el_contrato_del_servicio_es_el_que_publica_y_no_publica_lo_de_operarlo():
+    versionado = json.loads(CONTRATO_SERVICIO.read_text(encoding="utf-8"))
+    assert versionado == servicio.openapi(), "corre `python3 herramientas/exportar_openapi.py` y revisa el diff"
+    assert set(versionado["paths"]) == {
+        "/v1/trabajos", "/v1/acuses", "/v1/entregas/{entrega}", "/v1/entregas/{entrega}/reintento",
+        "/v1/entregas/{entrega}/cierre"}
+
+
 def test_el_contrato_cubre_todas_las_rutas_publicas():
     rutas = {ruta for _, ruta, _ in _operaciones(json.loads(CONTRATO.read_text(encoding="utf-8")))}
     assert rutas == {
@@ -44,7 +56,7 @@ def test_el_contrato_cubre_todas_las_rutas_publicas():
 
 @pytest.mark.parametrize(
     "operacion",
-    _operaciones(app.openapi()),
+    _operaciones(app.openapi()) + _operaciones(servicio.openapi()),
     ids=lambda o: f"{o[0].upper()} {o[1]}",
 )
 def test_cada_operacion_esta_documentada_con_esquemas(operacion):
@@ -63,6 +75,9 @@ def test_los_importes_del_contrato_viajan_como_texto_no_como_numero():
     esquemas = app.openapi()["components"]["schemas"]
     assert esquemas["CifrasSalida"]["properties"]["suma"]["type"] == "string"
     assert esquemas["FilaCifrasSalida"]["properties"]["importe"]["type"] == "string"
+    del_servicio = servicio.openapi()["components"]["schemas"]
+    assert del_servicio["TrabajoEntrada"]["properties"]["importe"]["type"] == "string"
+    assert del_servicio["EntregaSalida"]["properties"]["importe"]["type"] == "string"
 
 
 @pytest.mark.parametrize(

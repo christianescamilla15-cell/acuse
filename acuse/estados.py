@@ -19,6 +19,8 @@ tardío del receptor (el incumplimiento ocurrió y no se borra; ver
     ENVIADO ───┬─ ACUSE_RECEPTOR ────► ACUSADO    │
                └─ VENCIMIENTO ───────► SIN_ACUSE ─┘
 
+    FALLIDO ───── ACUSE_RECEPTOR ────► ACUSADO       (sí le llegó: lo que falló fue su respuesta)
+
     ACUSADO es terminal: ningún evento lo saca de ahí.
 """
 from __future__ import annotations
@@ -60,9 +62,10 @@ _ORIGENES: dict[Evento, frozenset[EstadoEntrega]] = {
     Evento.FALLA_CANAL: DESPACHABLES,
     Evento.DEPOSITO: DESPACHABLES,
     Evento.ACUSE_INMEDIATO: DESPACHABLES,
-    # Sólo se acusa lo que está esperando acuse. Ni lo rechazado ni lo fallido llegaron
-    # al receptor, y lo vencido conserva su incumplimiento.
-    Evento.ACUSE_RECEPTOR: frozenset({EstadoEntrega.ENVIADO}),
+    # FALLIDO dice que a quien manda no le contestaron bien, no que no haya llegado: si el
+    # receptor confirma, llegó (ADR 0012). Lo rechazado nunca salió, y lo vencido conserva
+    # su incumplimiento.
+    Evento.ACUSE_RECEPTOR: frozenset({EstadoEntrega.ENVIADO, EstadoEntrega.FALLIDO}),
     Evento.VENCIMIENTO: frozenset({EstadoEntrega.ENVIADO}),
 }
 

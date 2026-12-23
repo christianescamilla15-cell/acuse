@@ -1,0 +1,28 @@
+imagen:
+  repositorio: acuse
+  etiqueta: ""                 # obligatoria: nunca «latest», que no dice qué está corriendo
+
+api:
+  replicas: 3
+  puertoNodo: null             # si trae número, el servicio se publica en ese puerto de cada nodo
+  recursos:
+    requests: {cpu: 100m, memory: 160Mi}
+    limits: {memory: 320Mi}
+
+# Un Deployment por canal: un banco lento sólo se atrasa a sí mismo, y cada uno se escala por su cuenta.
+despachador:
+  replicas: 2
+  lote: 20
+  hilos: 10
+  esperaHttpS: 3
+  arriendoS: 30
+  recursos:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+
+baseDatos: {secreto: "", llave: uri}
+llavesAcuses: {secreto: "", revision: 1}      # un archivo por banco: quien verifica las tiene todas
+
+rutas:
+  canales: {}
+  reglas: []

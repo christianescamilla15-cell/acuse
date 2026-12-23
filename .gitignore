@@ -36,6 +36,8 @@ reporte.xml
 *.sarif
 semgrep.json
 trivy.json
+config.json
+rendido/
 gitleaks.log
 sbom.spdx.json
 .tox/
@@ -68,3 +70,12 @@ sbom.spdx.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ── Terraform y laboratorio ───────────────────────────────────────────────
+# El estado describe un clúster que ya no existe y puede traer datos de más; el *-config es la llave de ese clúster.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+plataforma/cluster/*-config
+/evidencia/

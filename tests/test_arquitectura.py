@@ -11,6 +11,17 @@ arquitectura no se degrada por omisión.
     aplicacion      orquestador, conciliador           dominio, canales, infraestructura + SQLAlchemy
     composicion     demo                               dominio, canales
     presentacion    api (+ app)                        todo + FastAPI/Pydantic
+
+El servicio (`acuse.servicio`) usa el mismo dominio y la misma persistencia, y no toca ni los canales simulados ni el
+orquestador de la demo:
+
+    dominio         ajustes, mensajes, firma           sólo biblioteca estándar
+    infraestructura base, tablas, esquema, migraciones dominio + SQLAlchemy/Alembic
+    transacciones   libro                              dominio, infraestructura + SQLAlchemy
+    salida          envio                              dominio + httpx2
+    procesos        medidas, api, despachador, __main__   todo lo anterior + su librería
+
+Y `laboratorio/`, que comprueba al servicio, no importa nada de `acuse` (ni al revés).
 """
 from __future__ import annotations
 
@@ -40,6 +51,24 @@ CAPAS: dict[str, str] = {
     "acuse.demo": "composicion",
     "acuse.api": "presentacion",
     "acuse.api.app": "presentacion",
+    "acuse.servicio": "raiz",
+    "acuse.servicio.ajustes": "dominio",
+    "acuse.servicio.corte": "dominio",
+    "acuse.servicio.mensajes": "dominio",
+    "acuse.servicio.firma": "dominio",
+    "acuse.servicio.base": "infraestructura",
+    "acuse.servicio.tablas": "infraestructura",
+    "acuse.servicio.esquema": "migracion",
+    "acuse.servicio.migraciones": "raiz",
+    "acuse.servicio.migraciones.env": "migracion",
+    "acuse.servicio.migraciones.versions": "raiz",
+    "acuse.servicio.migraciones.versions.v0001_inicial": "migracion",
+    "acuse.servicio.libro": "transacciones",
+    "acuse.servicio.envio": "salida",
+    "acuse.servicio.medidas": "procesos",
+    "acuse.servicio.api": "procesos",
+    "acuse.servicio.despachador": "procesos",
+    "acuse.servicio.__main__": "procesos",
 }
 
 # Capas internas que cada capa puede importar (además de sí misma).
@@ -51,6 +80,10 @@ PERMITIDAS: dict[str, set[str]] = {
     "aplicacion": {"dominio", "canales", "infraestructura"},
     "composicion": {"dominio", "canales"},
     "presentacion": {"raiz", "dominio", "canales", "infraestructura", "aplicacion", "composicion"},
+    "migracion": {"infraestructura"},
+    "transacciones": {"dominio", "infraestructura"},
+    "salida": {"dominio"},
+    "procesos": {"raiz", "dominio", "infraestructura", "transacciones", "salida", "migracion"},
 }
 
 # Terceros que cada capa puede importar. El dominio y los canales, ninguno.
@@ -62,6 +95,10 @@ TERCEROS: dict[str, set[str]] = {
     "aplicacion": {"sqlalchemy"},
     "composicion": set(),
     "presentacion": {"fastapi", "pydantic", "sqlalchemy", "starlette"},
+    "migracion": {"alembic", "sqlalchemy"},
+    "transacciones": {"sqlalchemy"},
+    "salida": {"httpx2"},
+    "procesos": {"fastapi", "pydantic", "starlette", "sqlalchemy", "prometheus_client", "httpx2", "uvicorn"},
 }
 
 
@@ -126,6 +163,22 @@ def test_cada_modulo_respeta_su_capa(ruta):
     assert violaciones(modulo, ruta.read_text(encoding="utf-8"), ruta.name == "__init__.py") == []
 
 
+def _raices(carpeta: str) -> set[str]:
+    return {
+        destino.split(".")[0]
+        for ruta in (RAIZ_REPO / carpeta).rglob("*.py")
+        for _, destino in _imports(ruta.read_text(encoding="utf-8"), carpeta, es_paquete=True)
+    }
+
+
+def test_quien_comprueba_no_usa_las_cuentas_de_quien_es_comprobado():
+    assert "acuse" not in _raices("laboratorio") and "laboratorio" not in _raices("acuse")
+    # El cuadre no usa siquiera una librería: nada que se pueda equivocar igual que el servicio.
+    cuadre = (RAIZ_REPO / "laboratorio" / "cuadre.py").read_text(encoding="utf-8")
+    importa = {d.split(".")[0] for _, d in _imports(cuadre, "laboratorio.cuadre", es_paquete=False)}
+    assert importa <= sys.stdlib_module_names
+
+
 # ------------------------------------------------- controles negativos del verificador
 
 
@@ -144,10 +197,14 @@ def test_cada_modulo_respeta_su_capa(ruta):
         ("acuse.estados", "def f():\n    from pydantic import BaseModel\n", "importa el tercero «pydantic»"),
         ("acuse.canales.lote", "from ..persistencia import Base", "(canales) importa «acuse.persistencia»"),
         ("acuse.modelo", "from acuse.nuevo import X", "no tiene capa asignada"),
+        ("acuse.servicio.libro", "import httpx2", "importa el tercero «httpx2»"),
+        ("acuse.servicio.libro", "from acuse.canales import Canal", "(transacciones) importa «acuse.canales»"),
+        ("acuse.servicio.api", "from acuse.demo import sembrar", "(procesos) importa «acuse.demo»"),
     ],
     ids=["dominio-fastapi", "dominio-sqlalchemy", "dominio-persistencia", "dominio-canales", "canales-aplicacion",
          "infra-presentacion", "aplicacion-fastapi", "aplicacion-composicion", "composicion-infra",
-         "import-dentro-de-funcion", "import-relativo", "modulo-sin-capa"],
+         "import-dentro-de-funcion", "import-relativo", "modulo-sin-capa", "servicio-red-en-el-libro",
+         "servicio-canal-simulado", "servicio-demo"],
 )
 def test_el_verificador_detecta_cada_violacion(modulo, codigo, esperado):
     (violacion,) = violaciones(modulo, codigo, es_paquete=modulo == "acuse.canales")

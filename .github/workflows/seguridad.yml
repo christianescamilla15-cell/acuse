@@ -140,12 +140,28 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: trivy
+      # Un chart que exige valores no se rinde sin ellos, y Trivy lo salta y termina en verde. Se le dan ya rendidos.
+      - name: rendir los charts
+        run: |
+          mkdir rendido
+          for chart in acuse banco basedatos; do
+            helm template "$chart" "plataforma/charts/$chart" -f "plataforma/charts/$chart/ci/valores.yaml" \
+              > "rendido/$chart.yaml"
+          done
       - name: configuración e IaC
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
           severity: CRITICAL,HIGH
           exit-code: '1'
+          format: json
+          output: config.json
+      - name: probar que analizó la imagen, las dos pilas y los tres charts
+        if: always()
+        run: >-
+          python3 herramientas/verificar_reportes.py config config.json
+          Dockerfile plataforma/cluster plataforma/servicios
+          rendido/acuse.yaml rendido/banco.yaml rendido/basedatos.yaml
 
   sbom:
     name: SBOM (syft)

@@ -1,0 +1,11 @@
+nombre: ""
+imagen: {repositorio: acuse-banco, etiqueta: ""}
+replicas: 2
+# Lo que tarda en «procesar». Mientras tanto, lo que ya dijo haber recibido está sólo en memoria.
+demoraS: 0.5
+urlAcuses: ""
+baseDatos: {secreto: "", llave: uri}
+llaveAcuses: {secreto: "", llave: llave, revision: 1}
+recursos:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 256Mi}

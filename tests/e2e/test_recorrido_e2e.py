@@ -2,7 +2,7 @@
 
 Arranca `uvicorn acuse.api.app:app` en un puerto libre con la base en un archivo SQLite
 temporal (`ACUSE_BD`), recorre los pasos del README (las tres patologías y el acuse) con
-`httpx`, detiene el proceso, lo vuelve a arrancar sobre el mismo archivo y comprueba que
+HTTP, detiene el proceso, lo vuelve a arrancar sobre el mismo archivo y comprueba que
 el histórico sigue ahí. Es lo más cerca de la imagen que se puede estar sin Docker; el
 job «imagen» del CI hace lo mismo con el contenedor.
 """
@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -52,9 +52,9 @@ def servidor(url_bd: str) -> Iterator[str]:
             if proceso.poll() is not None:
                 raise AssertionError(f"uvicorn terminó al arrancar:\n{proceso.stdout.read()}")
             try:
-                if httpx.get(f"{base}/health", timeout=1).status_code == 200:
+                if httpx2.get(f"{base}/health", timeout=1).status_code == 200:
                     break
-            except httpx.HTTPError as exc:      # todavía no escucha: se reintenta hasta el límite
+            except httpx2.HTTPError as exc:      # todavía no escucha: se reintenta hasta el límite
                 ultimo_error = exc
             if time.monotonic() > limite:
                 raise AssertionError(f"la API no respondió /health en 30 s (último error: {ultimo_error!r})")
@@ -76,7 +76,7 @@ def _sin_antiguedad(resumen: dict) -> dict:
 def test_recorrido_de_la_demo_y_reinicio_del_proceso(tmp_path):
     url_bd = f"sqlite+pysqlite:///{tmp_path / 'acuse-e2e.db'}"
 
-    with servidor(url_bd) as base, httpx.Client(base_url=base, timeout=10) as api:
+    with servidor(url_bd) as base, httpx2.Client(base_url=base, timeout=10) as api:
         # 0. Arranca sembrado: 10 acusadas, 18 sin acuse, 2 sin ruta, y una corrida SIN_INSUMO.
         resumen = api.get("/api/resumen").json()
         assert (resumen["total"], resumen["entregado_confirmado"], resumen["entregado_segun_emisor"]) == (30, 10, 28)
@@ -115,7 +115,7 @@ def test_recorrido_de_la_demo_y_reinicio_del_proceso(tmp_path):
         foto = api.get("/api/resumen").json()
 
     # El proceso se reinicia sobre el mismo archivo: el histórico sigue y no se resiembra.
-    with servidor(url_bd) as base, httpx.Client(base_url=base, timeout=10) as api:
+    with servidor(url_bd) as base, httpx2.Client(base_url=base, timeout=10) as api:
         assert _sin_antiguedad(api.get("/api/resumen").json()) == _sin_antiguedad(foto)
         nueva = api.post("/api/simular/corrida", json={"n": 3}).json()
         assert (nueva["estado"], nueva["tomados"]) == ("EXITOSA", 3)       # folios nuevos, no duplicados

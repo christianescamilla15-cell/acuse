@@ -1,6 +1,7 @@
 # ADR 0004 · La entrega es una máquina de estados explícita, por eventos
 
-- Estado: aceptada · Fecha: 2026-11-24
+- Estado: aceptada · Fecha: 2026-11-24 · Modificada por la [0012](0012-a-que-acuse-se-le-cree.md): un acuse también vale
+  desde `FALLIDO`, y las transiciones válidas pasan de 18 a 19
 - Relacionada: ADR 0002 (acuse verificable), ADR 0003 (ruteo explícito)
 
 ## Contexto

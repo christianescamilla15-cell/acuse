@@ -1,0 +1,37 @@
+# Antes de cambiar los pods, la base. Si la migración falla, la versión anterior sigue atendiendo y Helm se detiene.
+# Por eso una migración sólo puede AGREGAR: mientras dura el cambio, las dos versiones usan la misma base.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: acuse-migrar
+  labels:
+    {{- include "acuse.etiquetas" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 280
+  template:
+    metadata:
+      labels:
+        {{- include "acuse.etiquetas" . | nindent 8 }}
+        app.kubernetes.io/component: migracion
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "acuse.seguridadPod" . | nindent 8 }}
+      containers:
+        - name: migrar
+          image: {{ include "acuse.imagen" . }}
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, acuse.servicio, migrar]
+          env:
+            - name: ACUSE_BD
+              valueFrom: {secretKeyRef: {name: {{ .Values.baseDatos.secreto }}, key: {{ .Values.baseDatos.llave }}}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            {{- include "acuse.seguridadContenedor" . | nindent 12 }}

@@ -1,0 +1,46 @@
+{{- if ge (int .Values.sincronas) (int .Values.instancias) }}
+{{- fail "sincronas debe ser menor que instancias: la primaria no se confirma a sí misma" }}
+{{- end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Values.nombre }}
+  labels:
+    app.kubernetes.io/name: {{ .Values.nombre }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  instances: {{ .Values.instancias }}
+  imageName: {{ .Values.imagen }}
+  storage:
+    size: {{ .Values.disco }}
+  resources:
+    {{- toYaml .Values.recursos | nindent 4 }}
+  affinity:
+    # Dos copias en el mismo nodo se pierden juntas.
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: required
+  postgresql:
+    parameters:
+      max_connections: "120"
+      shared_buffers: 128MB
+    {{- if .Values.sincronas }}
+    synchronous:
+      method: any
+      number: {{ .Values.sincronas }}
+      # «required»: sin una réplica que confirme, no se acepta nada. La alternativa («preferred») seguiría aceptando
+      # con una sola copia, y un «aceptado» dejaría de significar lo mismo justo el día malo.
+      dataDurability: required
+      # Y sólo se elige otra primaria si se puede demostrar que tiene todo lo que ya se confirmó.
+      failoverQuorum: true
+    {{- end }}
+  # Si la primaria deja de contestar se elige otra de inmediato, no después de una espera de cortesía.
+  failoverDelay: 0
+  # Con una sola instancia no hay a quién pasarle el mando: protegerla sólo impediría vaciar su nodo.
+  enablePDB: {{ gt (int .Values.instancias) 1 }}
+  {{- if .Values.medir }}
+  inheritedMetadata:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "9187"
+  {{- end }}
