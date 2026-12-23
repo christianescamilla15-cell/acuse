@@ -5,9 +5,11 @@ prueba que falla si la regla se rompe. Las referencias son `archivo::prueba` des
 `tests/test_reglas_doc.py` (corre en el CI) verifica que cada prueba citada exista y no esté marcada para saltarse,
 que ninguna regla se quede sin prueba y que **ninguna prueba quede sin regla**.
 
-La persistencia real es SQLite (en memoria por omisión, en archivo con `ACUSE_BD`): las pruebas de integración abren
-un archivo de verdad, no un contenedor ([ADR 0006](adr/0006-sqlite-como-persistencia.md)). Para agregar una regla:
-escribe la prueba primero, agrégala a la tabla y corre `pytest`.
+La persistencia de la demo es SQLite (en memoria por omisión, en archivo con `ACUSE_BD`): sus pruebas de integración
+abren un archivo de verdad, no un contenedor ([ADR 0006](adr/0006-sqlite-como-persistencia.md)). La del servicio es
+PostgreSQL: lo que depende de varias conexiones a la vez se prueba contra uno de verdad, que el CI levanta
+([ADR 0007](adr/0007-postgresql-y-bandeja-de-salida.md)). Para agregar una regla: escribe la prueba primero, agrégala a
+la tabla y corre `pytest`.
 
 ## 1. Estados de la entrega · `acuse/modelo.py`, `acuse/estados.py`
 
@@ -162,3 +164,66 @@ importes ya redondeados.
 | X1 | Todo módulo del paquete tiene capa asignada | `tests/test_arquitectura.py::test_todo_modulo_del_paquete_tiene_capa` |
 | X2 | Cada módulo importa sólo lo que su capa permite (el dominio, sólo biblioteca estándar) | `tests/test_arquitectura.py::test_cada_modulo_respeta_su_capa` |
 | X3 | Control negativo: el verificador detecta cada clase de violación y deja pasar lo permitido | `tests/test_arquitectura.py::test_el_verificador_detecta_cada_violacion`, `tests/test_arquitectura.py::test_el_verificador_deja_pasar_lo_permitido` |
+
+## 13. Servicio: aceptar · `acuse/servicio/` ([ADR 0007](adr/0007-postgresql-y-bandeja-de-salida.md))
+
+| # | Regla | Pruebas |
+|---|---|---|
+| S1 | Un 202 significa que la entrega y su pendiente ya están guardados, juntos o ninguno | `tests/test_servicio_libro.py::test_aceptar_guarda_la_entrega_y_su_pendiente_juntas`, `tests/test_servicio_libro.py::test_si_el_pendiente_no_se_puede_guardar_tampoco_queda_la_entrega` |
+| S2 | La misma clave con el mismo contenido es la misma entrega (200), también si llegan veinte a la vez | `tests/test_servicio_libro.py::test_la_misma_clave_con_lo_mismo_es_la_misma_entrega`, `tests/test_servicio_api.py::test_aceptar_es_202_y_repetir_es_200_con_la_misma_entrega`, `tests/test_servicio_postgres.py::test_veinte_peticiones_simultaneas_con_la_misma_clave_son_una_entrega` |
+| S3 | La misma clave con otro contenido se rechaza y no cambia el original | `tests/test_servicio_libro.py::test_la_misma_clave_con_otro_contenido_no_pasa_ni_cambia_el_original`, `tests/test_servicio_api.py::test_reusar_una_clave_se_explica` |
+| S4 | Sin ruta no se guarda nada, se dice por qué y la clave queda libre | `tests/test_servicio_libro.py::test_sin_ruta_no_se_guarda_nada_y_la_clave_queda_libre`, `tests/test_servicio_api.py::test_un_destino_que_no_existe_se_dice_en_la_cara`, `tests/test_servicio_ajustes.py::test_el_servicio_tampoco_tiene_canal_por_omision` |
+| S5 | El importe llega como texto con dos decimales y mayor que cero: el servicio no redondea ni adivina | `tests/test_servicio_api.py::test_el_servicio_no_redondea_ni_adivina` |
+| S6 | Sin una clave de idempotencia útil no se acepta nada | `tests/test_servicio_api.py::test_sin_una_clave_util_no_se_acepta_nada` |
+| S7 | Sin base se contesta 503 y que se repita; un defecto del código no se disfraza de caída | `tests/test_servicio_api.py::test_sin_base_se_contesta_503_y_que_se_repita_con_la_misma_clave`, `tests/test_servicio_api.py::test_un_defecto_no_se_disfraza_de_caida` |
+| S8 | Una configuración imposible no arranca, y dice cuál es el problema | `tests/test_servicio_ajustes.py::test_los_ajustes_salen_del_entorno`, `tests/test_servicio_ajustes.py::test_lo_imposible_no_arranca`, `tests/test_servicio_ajustes.py::test_las_rutas_incompletas_se_rechazan_al_leerlas` |
+| S9 | Un pod no recibe tráfico hasta que la base tiene su esquema; después, una caída de la base no los saca a todos | `tests/test_servicio_api.py::test_el_pod_no_recibe_trafico_hasta_que_la_base_tiene_su_esquema` |
+| S10 | Todo error tiene la misma forma (`error`, `detalle`), también los que decide el marco | `tests/test_servicio_api.py::test_todo_error_tiene_la_misma_forma` |
+
+## 14. Servicio: despachar ([ADR 0008](adr/0008-arriendo-y-reenvio.md))
+
+| # | Regla | Pruebas |
+|---|---|---|
+| W1 | Lo tomado por un despachador no lo toma otro hasta que vence su arriendo; dos a la vez toman distintas | `tests/test_servicio_libro.py::test_lo_tomado_no_lo_ve_nadie_mas_hasta_que_vence_su_arriendo`, `tests/test_servicio_postgres.py::test_dos_despachadores_a_la_vez_nunca_toman_la_misma`, `tests/test_servicio_postgres.py::test_lo_que_se_deja_a_medias_lo_termina_otro` |
+| W2 | Un proceso que despierta tarde no pisa lo que hizo el que lo relevó | `tests/test_servicio_libro.py::test_un_despachador_que_despierta_tarde_no_pisa_lo_que_hizo_el_otro` |
+| W3 | Cada despachador atiende sólo su canal, de lo más viejo a lo más nuevo | `tests/test_servicio_libro.py::test_cada_despachador_toma_solo_lo_de_su_canal_y_primero_lo_mas_viejo` |
+| W4 | Que el receptor conteste que sí NO es una entrega | `tests/test_servicio_libro.py::test_que_el_receptor_conteste_que_si_no_es_una_entrega` |
+| W5 | Una falla se reintenta cada vez más espaciada, con tope y con azar | `tests/test_servicio_libro.py::test_una_falla_se_reintenta_cada_vez_mas_espaciada`, `tests/test_servicio_despachador.py::test_el_retroceso_se_duplica_con_tope_y_con_azar` |
+| W6 | Lo que el receptor nunca va a aceptar se aparta, sigue contando como pendiente y sólo una persona con nombre lo reabre | `tests/test_servicio_libro.py::test_lo_que_el_receptor_nunca_va_a_aceptar_espera_a_una_persona` |
+| W7 | Sin acuse a tiempo se manda lo mismo, byte por byte y con la misma clave | `tests/test_servicio_libro.py::test_sin_acuse_a_tiempo_se_vuelve_a_mandar_lo_mismo_byte_por_byte`, `tests/test_servicio_despachador.py::test_cada_envio_lleva_su_clave_y_su_numero_de_intento` |
+| W8 | A un receptor lento se le espera el doble en cada reenvío, hasta ocho veces el plazo | `tests/test_servicio_libro.py::test_a_un_receptor_lento_se_le_espera_el_doble_en_cada_reenvio` |
+| W9 | El código que contesta el receptor decide: éxito, reintento o apartar; no contestar es reintento | `tests/test_servicio_despachador.py::test_lo_que_contesta_el_receptor_decide_si_se_reintenta`, `tests/test_servicio_despachador.py::test_no_contestar_tambien_es_un_resultado` |
+| W10 | El arriendo alcanza para el peor caso de un lote, o el proceso no arranca | `tests/test_servicio_ajustes.py::test_el_arriendo_tiene_que_alcanzar_para_el_peor_caso_del_lote` |
+| W11 | Una vuelta toma, manda y asienta; al pedirle que pare termina lo tomado y no toma más | `tests/test_servicio_despachador.py::test_una_vuelta_toma_manda_y_asienta`, `tests/test_servicio_despachador.py::test_al_pedirle_que_pare_termina_lo_que_ya_tomo` |
+| W12 | Sin base el despachador insiste; la sonda de vida sólo falla si de verdad dejó de dar vueltas | `tests/test_servicio_despachador.py::test_sin_base_el_despachador_insiste_y_no_se_da_por_muerto`, `tests/test_servicio_despachador.py::test_la_salud_y_las_medidas_se_consultan_por_http` |
+
+## 15. Servicio: acusar ([ADR 0002](adr/0002-acuse-verificable.md))
+
+| # | Regla | Pruebas |
+|---|---|---|
+| Q1 | Sólo cierra la entrega un acuse con la huella de lo que se mandó | `tests/test_servicio_libro.py::test_el_acuse_con_la_huella_correcta_cierra_la_entrega`, `tests/test_servicio_libro.py::test_un_acuse_de_otro_contenido_no_es_una_entrega` |
+| Q2 | Un acuse repetido no cambia quién ni cuándo | `tests/test_servicio_libro.py::test_un_acuse_repetido_no_cambia_quien_ni_cuando` |
+| Q3 | Un acuse que se adelanta al asiento se pide de nuevo; uno tardío queda escrito y lo cierra el reenvío | `tests/test_servicio_libro.py::test_un_acuse_que_se_adelanta_al_asiento_se_repite_y_entra`, `tests/test_servicio_libro.py::test_un_acuse_tardio_queda_escrito_y_lo_cierra_el_reenvio` |
+| Q4 | Un acuse de algo que nadie mandó queda en la bitácora | `tests/test_servicio_libro.py::test_un_acuse_de_algo_que_nadie_mando_queda_en_la_bitacora` |
+| Q5 | Sólo acusa quien tiene la llave: la firma cubre el cuerpo y la hora, y caduca | `tests/test_servicio_api.py::test_solo_quien_tiene_la_llave_puede_acusar`, `tests/test_servicio_api.py::test_la_firma_cubre_el_cuerpo_y_la_hora` |
+| Q6 | Acuse y el banco calculan la huella por separado y les da lo mismo | `tests/test_servicio_api.py::test_acuse_y_banco_calculan_la_misma_huella_por_separado` |
+| Q7 | Despachar y acusar a la vez sobre las mismas filas no se bloquea y cierra cada entrega una vez | `tests/test_servicio_postgres.py::test_despachar_y_acusar_a_la_vez_termina_sin_bloqueos_y_con_una_de_cada` |
+
+## 16. Servicio: lo prometido y cómo se comprueba · `laboratorio/`
+
+| # | Regla | Pruebas |
+|---|---|---|
+| Z1 | En las 144 historias de dos muertes seguidas (despachador × banco) no se pierde ni se duplica un pago | `tests/test_servicio_muertes.py::test_en_144_historias_de_muertes_no_se_pierde_ni_se_duplica_un_pago` |
+| Z2 | Control negativo: un emisor que se conforma con un 202 pierde 17 en ese mismo recorrido, y es justo lo que el cuadre dice que salvó el acuse | `tests/test_servicio_muertes.py::test_un_emisor_que_se_conforma_con_un_202_pierde_17_en_ese_mismo_recorrido`, `tests/test_servicio_muertes.py::test_lo_que_el_cuadre_dice_que_salvo_el_acuse_es_lo_que_pierde_quien_no_lo_espera` |
+| Z3 | Lo pendiente envejece aunque nadie haga nada, y «no hay» no se publica igual que «no se sabe» | `tests/test_servicio_libro.py::test_lo_pendiente_envejece_aunque_nadie_haga_nada`, `tests/test_servicio_api.py::test_las_medidas_distinguen_que_no_hay_de_que_no_se_sabe` |
+| Z4 | Una entrega se explica sola: estado, importe e historia completa | `tests/test_servicio_api.py::test_una_entrega_se_explica_sola` |
+| Z5 | Tres cuentas iguales cuadran; cada alteración posible sale a la luz por su motivo y con código de salida | `tests/test_laboratorio_cuadre.py::test_tres_cuentas_iguales_cuadran_y_dan_sus_cifras`, `tests/test_laboratorio_cuadre.py::test_cada_alteracion_sale_a_la_luz_por_su_motivo`, `tests/test_laboratorio_cuadre.py::test_en_la_consola_falla_con_codigo_de_salida` |
+| Z6 | Lo que el cliente pidió y nunca le contestaron puede estar o no; si está, tuvo que llegar | `tests/test_laboratorio_cuadre.py::test_lo_que_se_pidio_sin_respuesta_puede_estar_o_no_pero_si_esta_tuvo_que_llegar` |
+| Z7 | El cuadre cuenta lo que salvó el acuse y lo que salvó la clave | `tests/test_laboratorio_cuadre.py::test_cuenta_lo_que_salvo_el_acuse_y_lo_que_salvo_la_clave` |
+| Z8 | La carga es repetible y su resumen no esconde los errores | `tests/test_laboratorio_cuadre.py::test_la_carga_es_la_misma_para_la_misma_semilla`, `tests/test_laboratorio_cuadre.py::test_el_resumen_de_la_carga_no_esconde_los_errores` |
+| Z9 | Quien comprueba no importa nada de quien es comprobado | `tests/test_arquitectura.py::test_quien_comprueba_no_usa_las_cuentas_de_quien_es_comprobado` |
+| Z10 | Las migraciones dejan el mismo esquema que el código, y el índice de pendientes sólo guarda lo abierto | `tests/test_servicio_postgres.py::test_las_migraciones_dejan_el_mismo_esquema_que_el_codigo`, `tests/test_servicio_postgres.py::test_el_indice_de_pendientes_solo_guarda_lo_abierto` |
+| Z11 | El contrato versionado del servicio es el que publica, sin lo de operarlo, y lo cumple con datos generados desde él | `tests/test_contrato_openapi.py::test_el_contrato_del_servicio_es_el_que_publica_y_no_publica_lo_de_operarlo`, `tests/test_contrato_schemathesis.py::test_el_servicio_cumple_su_contrato` |
+| Z12 | Lo que vigila una alarma existe en cero desde el arranque: el primer caso también cuenta | `tests/test_servicio_api.py::test_los_contadores_que_vigila_una_alarma_existen_en_cero_desde_el_arranque` |
+| Z13 | Toda alarma se prueba sonando, mira medidas que el servicio publica y dice qué hacer en el RUNBOOK | `tests/test_observabilidad.py::test_toda_alarma_se_prueba_sonando`, `tests/test_observabilidad.py::test_alarmas_y_tablero_miran_medidas_que_existen`, `tests/test_observabilidad.py::test_toda_alarma_dice_que_hacer_y_el_runbook_lo_explica` |
+| Z14 | El laboratorio sale en rojo si algo no cumplió, si ya no había carga o si las cuentas no cuadran | `tests/test_laboratorio_caos.py::test_una_corrida_buena_no_tiene_problemas_y_su_resumen_da_las_cifras`, `tests/test_laboratorio_caos.py::test_cualquier_cosa_mal_pone_la_corrida_en_rojo`, `tests/test_laboratorio_caos.py::test_una_falla_que_no_sale_como_se_esperaba_se_anota_y_se_repara_antes_de_seguir`, `tests/test_laboratorio_caos.py::test_a_cada_falla_se_le_cuenta_lo_que_vio_el_cliente_mientras_duro`, `tests/test_laboratorio_caos.py::test_esperar_se_rinde_y_dice_por_que` |

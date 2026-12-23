@@ -1,0 +1,120 @@
+# Alarmas y objetivos del servicio. Se prueban con series inventadas en reglas_prueba.yaml (promtool test rules).
+#
+# Dos objetivos, los dos contados sobre lo ACEPTADO:
+#   aceptar     99.5 % de las peticiones de trabajo se contestan sin error nuestro
+#   confirmar   99 % de lo aceptado queda confirmado por su receptor en 30 s
+#
+# Las de «presupuesto» avisan por velocidad de gasto y no por umbral: 14.4 veces más rápido de lo sostenible agota en
+# una hora el 2 % del presupuesto de un mes. Se exige lo mismo en una ventana larga (no es un parpadeo) y en una corta
+# (sigue pasando ahora).
+groups:
+  - name: objetivos
+    rules:
+      - record: acuse:aceptar:fallas:razon5m
+        expr: |
+          (sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos", codigo=~"5.."}[5m])) or vector(0))
+          / sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos"}[5m]))
+      - record: acuse:aceptar:fallas:razon30m
+        expr: |
+          (sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos", codigo=~"5.."}[30m])) or vector(0))
+          / sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos"}[30m]))
+      - record: acuse:aceptar:fallas:razon1h
+        expr: |
+          (sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos", codigo=~"5.."}[1h])) or vector(0))
+          / sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos"}[1h]))
+      - record: acuse:aceptar:fallas:razon6h
+        expr: |
+          (sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos", codigo=~"5.."}[6h])) or vector(0))
+          / sum(rate(acuse_http_segundos_count{ruta="/v1/trabajos"}[6h]))
+
+      # Se divide entre lo ACEPTADO hace 30 s, no entre lo confirmado: lo que nunca se confirma no aparece en ningún
+      # histograma, y dividir entre lo que sí llegó daría 100 % el día que no llega casi nada.
+      - record: acuse:confirmar:fallas:razon5m
+        expr: |
+          clamp_min(1 - (
+            (sum(rate(acuse_confirmacion_segundos_bucket{le="30.0"}[5m])) or vector(0))
+            / sum(rate(acuse_aceptados_total[5m] offset 30s))
+          ), 0)
+      - record: acuse:confirmar:fallas:razon30m
+        expr: |
+          clamp_min(1 - (
+            (sum(rate(acuse_confirmacion_segundos_bucket{le="30.0"}[30m])) or vector(0))
+            / sum(rate(acuse_aceptados_total[30m] offset 30s))
+          ), 0)
+      - record: acuse:confirmar:fallas:razon1h
+        expr: |
+          clamp_min(1 - (
+            (sum(rate(acuse_confirmacion_segundos_bucket{le="30.0"}[1h])) or vector(0))
+            / sum(rate(acuse_aceptados_total[1h] offset 30s))
+          ), 0)
+      - record: acuse:confirmar:fallas:razon6h
+        expr: |
+          clamp_min(1 - (
+            (sum(rate(acuse_confirmacion_segundos_bucket{le="30.0"}[6h])) or vector(0))
+            / sum(rate(acuse_aceptados_total[6h] offset 30s))
+          ), 0)
+
+  - name: entregas
+    rules:
+      # La alarma por la que existe este proyecto. No mira envíos ni errores: mira cuánto lleva esperando el más viejo.
+      - alert: EntregaAtorada
+        expr: max by (canal) (acuse_pendiente_mas_antigua_segundos) > 60
+        for: 30s
+        labels: {atender: ahora}
+        annotations:
+          resumen: "«{{ $labels.canal }}» lleva {{ $value | humanizeDuration }} sin confirmar algo que ya aceptamos."
+          que_hacer: "Que los envíos salgan bien no lo descarta. RUNBOOK.md, «Entrega atorada»."
+
+      - alert: ReceptorGuardoOtraCosa
+        expr: sum(increase(acuse_acuses_total{respuesta="huella_distinta"}[10m])) > 0
+        labels: {atender: ahora}
+        annotations:
+          resumen: "Un receptor confirmó un contenido que no es el que se le mandó."
+          que_hacer: "No reintentar: comparar su registro contra el nuestro. RUNBOOK.md, «Huella distinta»."
+
+      - alert: NoSeSabeQueFalta
+        expr: max(acuse_libro_legible) < 1 or absent(acuse_libro_legible)
+        for: 1m
+        labels: {atender: ahora}
+        annotations:
+          resumen: "Nadie puede leer lo pendiente: las demás alarmas de entregas están ciegas."
+          que_hacer: "RUNBOOK.md, «No se puede leer lo pendiente»."
+
+      - alert: EntregasApartadas
+        expr: max by (canal) (acuse_apartadas) > 0
+        for: 5m
+        labels: {atender: hoy}
+        annotations:
+          resumen: "{{ $value }} entregas de «{{ $labels.canal }}» esperan a una persona: el receptor dijo que así nunca."
+          que_hacer: "RUNBOOK.md, «Entregas apartadas»."
+
+  - name: presupuesto
+    rules:
+      - alert: AceptarGastaRapido
+        expr: acuse:aceptar:fallas:razon1h > 14.4 * 0.005 and acuse:aceptar:fallas:razon5m > 14.4 * 0.005
+        for: 2m
+        labels: {atender: ahora}
+        annotations:
+          resumen: "Se está rechazando el {{ $value | humanizePercentage }} de los trabajos por fallas nuestras."
+          que_hacer: "RUNBOOK.md, «Presupuesto de errores»."
+      - alert: AceptarGastaLento
+        expr: acuse:aceptar:fallas:razon6h > 6 * 0.005 and acuse:aceptar:fallas:razon30m > 6 * 0.005
+        for: 15m
+        labels: {atender: hoy}
+        annotations:
+          resumen: "A este paso, el presupuesto de errores al aceptar no llega a fin de mes."
+          que_hacer: "RUNBOOK.md, «Presupuesto de errores»."
+      - alert: ConfirmarGastaRapido
+        expr: acuse:confirmar:fallas:razon1h > 14.4 * 0.01 and acuse:confirmar:fallas:razon5m > 14.4 * 0.01
+        for: 2m
+        labels: {atender: ahora}
+        annotations:
+          resumen: "El {{ $value | humanizePercentage }} de lo aceptado no se confirma a tiempo."
+          que_hacer: "RUNBOOK.md, «Presupuesto de errores»."
+      - alert: ConfirmarGastaLento
+        expr: acuse:confirmar:fallas:razon6h > 6 * 0.01 and acuse:confirmar:fallas:razon30m > 6 * 0.01
+        for: 15m
+        labels: {atender: hoy}
+        annotations:
+          resumen: "A este paso, el presupuesto de confirmaciones tardías no llega a fin de mes."
+          que_hacer: "RUNBOOK.md, «Presupuesto de errores»."

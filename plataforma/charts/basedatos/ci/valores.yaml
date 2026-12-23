@@ -1,0 +1,4 @@
+nombre: acuse-bd
+instancias: 3
+sincronas: 1
+medir: true

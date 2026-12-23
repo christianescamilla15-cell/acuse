@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banco
+  labels: &etiquetas
+    app.kubernetes.io/name: banco
+    app.kubernetes.io/instance: {{ .Values.nombre }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: *etiquetas
+  template:
+    metadata:
+      labels: *etiquetas
+      annotations:
+        acuse/revision-llave: {{ .Values.llaveAcuses.revision | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: *etiquetas}
+      containers:
+        - name: banco
+          image: "{{ .Values.imagen.repositorio }}:{{ required "falta imagen.etiqueta" .Values.imagen.etiqueta }}"
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: BANCO_NOMBRE, value: {{ .Values.nombre | quote }}}
+            - {name: BANCO_DEMORA_S, value: {{ .Values.demoraS | quote }}}
+            - {name: BANCO_ACUSES_URL, value: {{ .Values.urlAcuses | quote }}}
+            - name: BANCO_BD
+              valueFrom: {secretKeyRef: {name: {{ .Values.baseDatos.secreto }}, key: {{ .Values.baseDatos.llave }}}}
+            - name: BANCO_LLAVE
+              valueFrom: {secretKeyRef: {name: {{ .Values.llaveAcuses.secreto }}, key: {{ .Values.llaveAcuses.llave }}}}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 2
+          resources:
+            {{- toYaml .Values.recursos | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: banco
+spec:
+  selector:
+    app.kubernetes.io/name: banco
+  ports: [{name: http, port: 8000, targetPort: http}]

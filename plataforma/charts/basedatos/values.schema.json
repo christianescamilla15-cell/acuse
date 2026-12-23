@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["nombre", "imagen", "instancias", "sincronas"],
+  "properties": {
+    "nombre": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,40}$"},
+    "imagen": {"type": "string", "pattern": "@sha256:[0-9a-f]{64}$"},
+    "instancias": {"type": "integer", "minimum": 1},
+    "sincronas": {"type": "integer", "minimum": 0},
+    "disco": {"type": "string"},
+    "recursos": {"type": "object"}
+  }
+}

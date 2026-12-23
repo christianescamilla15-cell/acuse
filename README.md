@@ -299,7 +299,7 @@ Contrato de la API: [docs/api/openapi.json](docs/api/openapi.json) (generado de 
 
 ## Pruebas
 
-La compuerta es [docs/reglas.md](docs/reglas.md): **88 reglas de negocio, cada una con sus pruebas**
+La compuerta es [docs/reglas.md](docs/reglas.md): **131 reglas, cada una con sus pruebas**
 (`archivo::función`), verificada por `tests/test_reglas_doc.py` — ninguna regla sin prueba, ninguna prueba sin
 regla. La cobertura se reporta en el CI; no es la compuerta.
 

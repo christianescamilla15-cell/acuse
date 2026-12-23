@@ -1,0 +1,177 @@
+# promtool test rules plataforma/observabilidad/reglas_prueba.yaml
+#
+# Cada alarma se prueba sonando cuando debe y callada cuando no. Las series son inventadas: «0+5x20» empieza en 0 y sube
+# 5 en cada una de 20 muestras.
+rule_files: [reglas.yaml]
+evaluation_interval: 15s
+fuzzy_compare: true              # 0.1 y 0.09999999999999999 son el mismo número
+
+tests:
+  # El caso que da nombre al proyecto: se manda, el banco contesta que sí, y no confirma nada.
+  - name: todo sale bien del lado de quien manda, y aun así suena
+    interval: 15s
+    input_series:
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="202"}'
+        values: 0+600x40
+      - series: 'acuse_envios_total{canal="banco-norte", desenlace="depositado"}'
+        values: 0+300x40
+      - series: 'acuse_libro_legible{pod="api-1"}'
+        values: 1x40
+      - series: 'acuse_pendiente_mas_antigua_segundos{canal="banco-norte", pod="api-1"}'
+        values: 0+15x40
+      - series: 'acuse_pendiente_mas_antigua_segundos{canal="banco-sur", pod="api-1"}'
+        values: 1x40
+    alert_rule_test:
+      - {eval_time: 1m, alertname: EntregaAtorada, exp_alerts: []}         # 60 s exactos todavía no
+      - {eval_time: 1m30s, alertname: EntregaAtorada, exp_alerts: []}      # ya pasó de 60, pero no por 30 s seguidos
+      - eval_time: 2m
+        alertname: EntregaAtorada
+        exp_alerts:
+          - exp_labels: {canal: banco-norte, atender: ahora}
+            exp_annotations:
+              resumen: "«banco-norte» lleva 2m 0s sin confirmar algo que ya aceptamos."
+              que_hacer: "Que los envíos salgan bien no lo descarta. RUNBOOK.md, «Entrega atorada»."
+      - {eval_time: 5m, alertname: AceptarGastaRapido, exp_alerts: []}     # las alarmas de errores no se enteran
+      - {eval_time: 5m, alertname: NoSeSabeQueFalta, exp_alerts: []}
+
+  - name: una sola réplica que no puede leer no es una alarma; ninguna, sí
+    interval: 15s
+    input_series:
+      - series: 'acuse_libro_legible{pod="api-1"}'
+        values: 1x12 0x20
+      - series: 'acuse_libro_legible{pod="api-2"}'
+        values: 0x32
+    alert_rule_test:
+      - {eval_time: 3m, alertname: NoSeSabeQueFalta, exp_alerts: []}
+      - eval_time: 5m
+        alertname: NoSeSabeQueFalta
+        exp_alerts:
+          - exp_labels: {atender: ahora}
+            exp_annotations:
+              resumen: "Nadie puede leer lo pendiente: las demás alarmas de entregas están ciegas."
+              que_hacer: "RUNBOOK.md, «No se puede leer lo pendiente»."
+
+  - name: que nadie publique la medida también es no saber
+    interval: 15s
+    input_series:
+      - series: 'otra_cosa'
+        values: 1x20
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NoSeSabeQueFalta
+        exp_alerts:
+          - exp_labels: {atender: ahora}
+            exp_annotations:
+              resumen: "Nadie puede leer lo pendiente: las demás alarmas de entregas están ciegas."
+              que_hacer: "RUNBOOK.md, «No se puede leer lo pendiente»."
+
+  - name: un solo acuse con otro contenido basta para avisar
+    interval: 15s
+    input_series:
+      - series: 'acuse_acuses_total{respuesta="huella_distinta"}'
+        values: 0x8 1x30
+      - series: 'acuse_acuses_total{respuesta="acusada"}'
+        values: 0+100x38
+    alert_rule_test:
+      - {eval_time: 1m, alertname: ReceptorGuardoOtraCosa, exp_alerts: []}
+      - eval_time: 3m
+        alertname: ReceptorGuardoOtraCosa
+        exp_alerts:
+          - exp_labels: {atender: ahora}
+            exp_annotations:
+              resumen: "Un receptor confirmó un contenido que no es el que se le mandó."
+              que_hacer: "No reintentar: comparar su registro contra el nuestro. RUNBOOK.md, «Huella distinta»."
+
+  - name: lo apartado espera a una persona sin despertarla
+    interval: 30s
+    input_series:
+      - series: 'acuse_apartadas{canal="banco-sur"}'
+        values: 0x4 3x20
+    alert_rule_test:
+      - {eval_time: 6m, alertname: EntregasApartadas, exp_alerts: []}
+      - eval_time: 8m
+        alertname: EntregasApartadas
+        exp_alerts:
+          - exp_labels: {canal: banco-sur, atender: hoy}
+            exp_annotations:
+              resumen: "3 entregas de «banco-sur» esperan a una persona: el receptor dijo que así nunca."
+              que_hacer: "RUNBOOK.md, «Entregas apartadas»."
+
+  # 10 % de errores contra un presupuesto de 0.5 % gasta 20 veces más rápido de lo sostenible.
+  - name: el presupuesto de aceptar
+    interval: 1m
+    input_series:
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="202"}'
+        values: 0+90x90
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="503"}'
+        values: 0+10x90
+    promql_expr_test:
+      - {expr: acuse:aceptar:fallas:razon5m, eval_time: 70m, exp_samples: [{labels: 'acuse:aceptar:fallas:razon5m', value: 0.1}]}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: AceptarGastaRapido
+        exp_alerts:
+          - exp_labels: {atender: ahora}
+            exp_annotations:
+              resumen: "Se está rechazando el 10% de los trabajos por fallas nuestras."
+              que_hacer: "RUNBOOK.md, «Presupuesto de errores»."
+
+  - name: un tropiezo que ya pasó no despierta a nadie
+    interval: 1m
+    input_series:
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="202"}'
+        values: 0+100x120
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="503"}'
+        values: 0x50 0+100x9 900x60
+    alert_rule_test:
+      - {eval_time: 75m, alertname: AceptarGastaRapido, exp_alerts: []}    # la ventana larga lo recuerda; la corta, no
+
+  # Lo que nunca se confirma no aparece en ningún histograma: por eso se divide entre lo aceptado.
+  - name: el presupuesto de confirmar cuenta también lo que nunca llegó
+    interval: 1m
+    input_series:
+      - series: 'acuse_aceptados_total{canal="banco-norte"}'
+        values: 0+100x90
+      - series: 'acuse_confirmacion_segundos_bucket{canal="banco-norte", le="30.0"}'
+        values: 0+75x90
+      - series: 'acuse_confirmacion_segundos_count{canal="banco-norte"}'
+        values: 0+75x90
+    promql_expr_test:
+      - {expr: acuse:confirmar:fallas:razon5m, eval_time: 70m, exp_samples: [{labels: 'acuse:confirmar:fallas:razon5m', value: 0.25}]}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: ConfirmarGastaRapido
+        exp_alerts:
+          - exp_labels: {atender: ahora}
+            exp_annotations:
+              resumen: "El 25% de lo aceptado no se confirma a tiempo."
+              que_hacer: "RUNBOOK.md, «Presupuesto de errores»."
+
+  - name: un goteo no despierta a nadie, pero tampoco pasa inadvertido
+    interval: 1m
+    input_series:
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="202"}'
+        values: 0+96x90
+      - series: 'acuse_http_segundos_count{ruta="/v1/trabajos", codigo="503"}'
+        values: 0+4x90
+      - series: 'acuse_aceptados_total{canal="banco-sur"}'
+        values: 0+100x90
+      - series: 'acuse_confirmacion_segundos_bucket{canal="banco-sur", le="30.0"}'
+        values: 0+90x90
+    alert_rule_test:
+      - {eval_time: 70m, alertname: AceptarGastaRapido, exp_alerts: []}
+      - {eval_time: 70m, alertname: ConfirmarGastaRapido, exp_alerts: []}
+      - eval_time: 70m
+        alertname: AceptarGastaLento
+        exp_alerts:
+          - exp_labels: {atender: hoy}
+            exp_annotations:
+              resumen: "A este paso, el presupuesto de errores al aceptar no llega a fin de mes."
+              que_hacer: "RUNBOOK.md, «Presupuesto de errores»."
+      - eval_time: 70m
+        alertname: ConfirmarGastaLento
+        exp_alerts:
+          - exp_labels: {atender: hoy}
+            exp_annotations:
+              resumen: "A este paso, el presupuesto de confirmaciones tardías no llega a fin de mes."
+              que_hacer: "RUNBOOK.md, «Presupuesto de errores»."

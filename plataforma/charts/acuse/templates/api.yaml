@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: acuse-api
+  labels:
+    {{- include "acuse.etiquetas" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.api.replicas }}
+  revisionHistoryLimit: 3
+  # Nunca menos réplicas de las pedidas: primero entra una nueva sana, después sale una vieja. Y «sana» es aguantar
+  # unos segundos: un proceso que arranca y se muere no cuenta.
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  minReadySeconds: 5
+  selector:
+    matchLabels: &quien
+      app.kubernetes.io/name: acuse
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        {{- include "acuse.etiquetas" . | nindent 8 }}
+        app.kubernetes.io/component: api
+      annotations:
+        {{- include "acuse.anotaciones" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # 5 s para que los nodos dejen de mandarle tráfico + 20 s para terminar lo que ya atendía.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- include "acuse.seguridadPod" . | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: *quien}
+      containers:
+        - name: api
+          image: {{ include "acuse.imagen" . }}
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, acuse.servicio, api]
+          env:
+            {{- include "acuse.entorno" . | nindent 12 }}
+            - name: ACUSE_LLAVE_ACUSES
+              valueFrom: {secretKeyRef: {name: {{ .Values.llaveAcuses.secreto }}, key: {{ .Values.llaveAcuses.llave }}}}
+          ports: [{name: http, containerPort: 8000}]
+          volumeMounts: [{name: rutas, mountPath: /config, readOnly: true}]
+          startupProbe:
+            httpGet: {path: /lista, port: http}
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet: {path: /lista, port: http}
+            periodSeconds: 3
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          lifecycle:
+            preStop: {sleep: {seconds: 5}}
+          resources:
+            {{- toYaml .Values.api.recursos | nindent 12 }}
+          securityContext:
+            {{- include "acuse.seguridadContenedor" . | nindent 12 }}
+      volumes:
+        - name: rutas
+          configMap: {name: acuse-rutas}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: acuse-api
+  labels:
+    {{- include "acuse.etiquetas" . | nindent 4 }}
+spec:
+  type: {{ ternary "NodePort" "ClusterIP" (not (empty .Values.api.puertoNodo)) }}
+  selector:
+    app.kubernetes.io/name: acuse
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      {{- with .Values.api.puertoNodo }}
+      nodePort: {{ . }}
+      {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: acuse-api
+spec:
+  # Vaciar un nodo saca a las réplicas de una en una, y sólo cuando hay otra que la cubra.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: acuse
+      app.kubernetes.io/component: api

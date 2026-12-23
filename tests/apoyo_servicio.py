@@ -1,0 +1,97 @@
+"""Apoyo de las pruebas del servicio: un reloj que se mueve a mano, dos canales y un banco conectado de verdad.
+
+El banco es el mismo del laboratorio (``laboratorio.banco``) y habla con la API real del servicio, con su firma. Lo
+único simulado es la red entre los dos.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+import httpx2
+from fastapi.testclient import TestClient
+
+from acuse.modelo import ahora
+from acuse.persistencia import crear_engine
+from acuse.servicio import libro
+from acuse.servicio.ajustes import Ajustes, Rutas
+from acuse.servicio.api import crear_app
+from acuse.servicio.envio import Mensajero
+from acuse.servicio.mensajes import Pedido
+from laboratorio import banco as laboratorio_banco
+
+from apoyo import nueva_bd
+
+LLAVE = b"llave-de-prueba-con-mas-de-32-bytes!!"
+PLAZO_S = 10
+RUTAS = Rutas.desde_json(json.dumps({
+    "canales": {
+        "banco-norte": {"url": "http://banco-norte/v1/liquidaciones", "plazo_acuse_s": PLAZO_S},
+        "banco-sur": {"url": "http://banco-sur/v1/liquidaciones", "plazo_acuse_s": PLAZO_S},
+    },
+    "reglas": [
+        {"nombre": "al-norte", "canal": "banco-norte", "cuando": {"destino": "NORTE"}, "prioridad": 10},
+        {"nombre": "al-sur", "canal": "banco-sur", "cuando": {"destino": "SUR"}, "prioridad": 20},
+    ],
+}))
+
+
+class Reloj:
+    """Avanza un milisegundo cada vez que se le pregunta: dos hechos nunca ocurren «al mismo tiempo»."""
+
+    def __init__(self) -> None:
+        self.momento = ahora()
+
+    def __call__(self) -> datetime:
+        self.momento += timedelta(milliseconds=1)
+        return self.momento
+
+    def avanzar(self, segundos: float) -> None:
+        self.momento += timedelta(seconds=segundos)
+
+
+def ajustes(**cambios) -> Ajustes:
+    return Ajustes(**{"bd": "sqlite://", "rutas": RUTAS, "llave_acuses": LLAVE, "quien": "prueba", **cambios})
+
+
+def pedido(n: int = 1, **cambios) -> Pedido:
+    return Pedido(**{
+        "clave": f"clave-{n:04d}", "referencia": f"LIQ-{n:04d}", "importe": Decimal("1520.75"), "moneda": "MXN",
+        "atributos": {"destino": "NORTE"}, **cambios})
+
+
+def aceptar(fabrica, reloj, trabajo: Pedido | None = None) -> str:
+    with fabrica() as ses:
+        return libro.aceptar(ses, trabajo or pedido(), RUTAS, reloj()).entrega_id
+
+
+class Escena:
+    """Acuse y un banco, cada uno con su base, conectados por una red que se puede cortar."""
+
+    def __init__(self) -> None:
+        self.reloj = Reloj()
+        self.fabrica = nueva_bd()
+        self.ajustes = ajustes()
+        self.api = TestClient(crear_app(self.fabrica, self.ajustes, reloj=self.reloj))
+        engine = crear_engine("sqlite+pysqlite:///:memory:")
+        laboratorio_banco.Base.metadata.create_all(engine)
+        self.banco = laboratorio_banco.Banco(
+            "banco-norte", engine, self.api, "/v1/acuses", LLAVE, reloj=self.reloj)
+        self.mensajero = Mensajero(httpx2.Client(transport=httpx2.MockTransport(self._al_banco)), RUTAS, self.reloj)
+
+    def __enter__(self) -> Escena:
+        self.api.__enter__()        # un solo ciclo de eventos para toda la escena: sin esto se crea uno por petición
+        return self
+
+    def __exit__(self, *error) -> None:
+        self.api.__exit__(*error)
+
+    def _al_banco(self, peticion: httpx2.Request) -> httpx2.Response:
+        motivo = self.banco.recibir(
+            peticion.headers["idempotency-key"], int(peticion.headers["acuse-intento"]), json.loads(peticion.content))
+        return httpx2.Response(422, json={"motivo": motivo}) if motivo else httpx2.Response(202)
+
+    def abonos(self) -> list[laboratorio_banco.Recibido]:
+        with self.banco.fabrica() as ses:
+            return list(ses.query(laboratorio_banco.Recibido))

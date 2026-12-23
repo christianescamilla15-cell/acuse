@@ -39,6 +39,9 @@
             "context": "imagen de producción (construcción y arranque)"
           },
           {
+            "context": "plataforma sin clúster (Terraform, charts y alarmas)"
+          },
+          {
             "context": "confidencialidad (sin datos de clientes)"
           },
           {

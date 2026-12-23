@@ -17,6 +17,7 @@ import enum
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     ForeignKey,
     Integer,
@@ -218,7 +219,11 @@ class EventoORM(Base):
 
     __tablename__ = "eventos"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # 64 bits en PostgreSQL: a tres o cuatro eventos por entrega, un entero de 32 se agota en operación normal.
+    # SQLite sólo autoincrementa INTEGER, que ahí ya es de 64.
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
     entrega_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("entregas.id"), nullable=True, index=True
     )

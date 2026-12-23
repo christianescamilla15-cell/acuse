@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["imagen", "api", "despachador", "baseDatos", "llaveAcuses", "rutas"],
+  "properties": {
+    "imagen": {
+      "type": "object",
+      "required": ["repositorio", "etiqueta"],
+      "properties": {"etiqueta": {"type": "string", "minLength": 1, "not": {"const": "latest"}}}
+    },
+    "api": {
+      "type": "object",
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 2, "description": "Con una sola, cada actualización es una caída."},
+        "puertoNodo": {"type": ["integer", "null"], "minimum": 30000, "maximum": 32767}
+      }
+    },
+    "despachador": {
+      "type": "object",
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 1},
+        "lote": {"type": "integer", "minimum": 1},
+        "hilos": {"type": "integer", "minimum": 1},
+        "esperaHttpS": {"type": "number", "exclusiveMinimum": 0},
+        "arriendoS": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "baseDatos": {"type": "object", "properties": {"secreto": {"type": "string", "minLength": 1}}},
+    "llaveAcuses": {"type": "object", "properties": {"secreto": {"type": "string", "minLength": 1}}},
+    "rutas": {
+      "type": "object",
+      "required": ["canales", "reglas"],
+      "properties": {
+        "canales": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["url", "plazo_acuse_s"],
+            "additionalProperties": false,
+            "properties": {
+              "url": {"type": "string", "pattern": "^https?://"},
+              "plazo_acuse_s": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "reglas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["nombre", "canal", "cuando"],
+            "properties": {"cuando": {"type": "object", "minProperties": 1}}
+          }
+        }
+      }
+    }
+  }
+}

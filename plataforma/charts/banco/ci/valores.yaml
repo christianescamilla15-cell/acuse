@@ -1,0 +1,5 @@
+nombre: banco-norte
+imagen: {etiqueta: ejemplo}
+urlAcuses: http://acuse-api.acuse.svc:8000/v1/acuses
+baseDatos: {secreto: banco-bd-app}
+llaveAcuses: {secreto: llave-acuses}

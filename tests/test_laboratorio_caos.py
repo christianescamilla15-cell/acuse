@@ -1,0 +1,90 @@
+"""Lo que decide si una corrida del laboratorio sale en verde. Lo demás necesita un clúster: corre en plataforma.yml."""
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import pytest
+
+from laboratorio import caos
+from laboratorio.caos import Falla, Laboratorio, NoCumplio, esperar, problemas, resumen
+
+BUENA = {
+    "cuentas": {
+        "cuadra": True, "carga_sin_contradicciones": True, "bandeja_vacia_en_s": 0.4,
+        "carga": {"intentos": 1000, "respuestas": {"202": 990, "ConnectError": 10}, "demora_ms": {"p50": 8.0}},
+        "cuadre": {
+            "aceptados": 990, "abonados": 990, "a_tiempo_s": 30, "llegaron_mas_de_una_vez": 7, "demora_s": {"p50": 0.9},
+            "centavos_por_banco_y_moneda": {"banco-norte MXN": 152075}, "se_habrian_perdido_sin_acuse": 3,
+            "centavos_que_se_habrian_perdido": {"MXN": 4500}, "control_negativo": {"un centavo de más": True},
+        },
+    },
+    "terraform": {"sin_diferencias": True, "la_llave_esta": False, "el_nombre_del_secreto_esta": True},
+    "objetivos": {"aceptar": {"logrado": 0.99}, "confirmar": {"logrado": 0.985}},
+    "fallas": [{
+        "nombre": "Muere algo", "se_esperaba": "que vuelva", "segundo": 20.0, "cumplio": True, "con_carga": True,
+        "motivo": "", "medido": {"completa_en_s": 9.1}, "peticiones_mal": 10, "segundos_sin_ninguna_bien": 0}],
+}
+
+
+def test_una_corrida_buena_no_tiene_problemas_y_su_resumen_da_las_cifras():
+    assert problemas(BUENA) == []
+    texto = resumen(BUENA)
+    for dato in ("**Cuadra**", "$1,520.75", "**3** (MXN $45.00)", "99.000% (meta 99.5 %)", "| 20 | Muere algo |",
+                 "se notó"):
+        assert dato in texto
+
+
+@pytest.mark.parametrize("donde, valor, dice", [
+    (("cuentas", "cuadra"), False, "no cuadran"),
+    (("cuentas", "carga_sin_contradicciones"), False, "se contradijo"),
+    (("terraform", "sin_diferencias"), False, "diferencias"),
+    (("terraform", "la_llave_esta"), True, "la llave quedó"),
+    (("terraform", "el_nombre_del_secreto_esta"), False, "ni el nombre"),
+    (("fallas", 0, "cumplio"), False, "Muere algo"),
+    (("fallas", 0, "con_carga"), False, "ya no había carga"),
+])
+def test_cualquier_cosa_mal_pone_la_corrida_en_rojo(donde, valor, dice):
+    evidencia = copy.deepcopy(BUENA)
+    *camino, ultimo = donde
+    lugar = evidencia
+    for paso in camino:
+        lugar = lugar[paso]
+    lugar[ultimo] = valor
+    assert [p for p in problemas(evidencia) if dice in p] and len(problemas(evidencia)) == 1
+
+
+def test_una_falla_que_no_sale_como_se_esperaba_se_anota_y_se_repara_antes_de_seguir(tmp_path, monkeypatch):
+    lab = Laboratorio("pila", tmp_path, 1, 10)
+    reparaciones = []
+    monkeypatch.setattr(lab, "aplicar", lambda *_, codigos: reparaciones.append(codigos))
+
+    def no_paso() -> dict:
+        raise NoCumplio("nunca sonó")
+    lab.provocar("borrar una regla", "suena", no_paso, calma_s=0)
+    assert [(f.cumplio, f.con_carga, f.motivo) for f in lab.fallas] == [(False, False, "NoCumplio: nunca sonó")]
+    assert reparaciones == [(0, 1)]
+
+
+def test_a_cada_falla_se_le_cuenta_lo_que_vio_el_cliente_mientras_duro():
+    lab = Laboratorio("pila", Path("."), 1, 100)
+    lab.fallas = [Falla("a", "", 10.0, duro_s=3), Falla("b", "", 50.0, duro_s=2)]
+    lab._lo_que_vio_el_cliente([[9, 5, 5], [10, 5, 1], [11, 0, 7], [12, 0, 3], [13, 4, 0], [51, 9, 0], [101, 0, 9]])
+    assert [(f.peticiones_mal, f.segundos_sin_ninguna_bien) for f in lab.fallas] == [(11, 2), (0, 0)]
+
+
+def test_esperar_se_rinde_y_dice_por_que(monkeypatch):
+    monkeypatch.setattr(caos.time, "sleep", lambda _: None)
+    respuestas = iter([OSError("sin red"), False, True])
+
+    def preguntar():
+        r = next(respuestas)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    assert esperar("algo", preguntar, 5) >= 0, "un tropiezo al preguntar es «todavía no»"
+
+    def sin_red():
+        raise OSError("sin red")
+    with pytest.raises(NoCumplio, match="no pasó: algo.*sin red"):
+        esperar("algo", sin_red, 0.05)

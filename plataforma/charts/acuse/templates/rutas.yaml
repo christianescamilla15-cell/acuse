@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: acuse-rutas
+  labels:
+    {{- include "acuse.etiquetas" . | nindent 4 }}
+data:
+  rutas.json: |
+    {{- toPrettyJson .Values.rutas | nindent 4 }}

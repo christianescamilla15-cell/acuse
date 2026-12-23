@@ -1,0 +1,153 @@
+{
+  "uid": "acuse",
+  "title": "Acuse · ¿ya llegó?",
+  "description": "Arriba, lo que falta por confirmar. En medio, la comparación que da nombre al proyecto: a la izquierda lo que cree quien manda, a la derecha lo que de verdad falta.",
+  "tags": ["acuse"],
+  "schemaVersion": 41,
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "timezone": "browser",
+  "annotations": {"list": []},
+  "templating": {"list": []},
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "La más vieja sin confirmar",
+      "description": "La medida que importa. Se lee de la base en el momento: crece aunque no haya nadie mandando.",
+      "gridPos": {"x": 0, "y": 0, "w": 5, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "max(acuse_pendiente_mas_antigua_segundos)", "instant": true}],
+      "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "fieldConfig": {"defaults": {
+        "unit": "s", "decimals": 0,
+        "thresholds": {"mode": "absolute", "steps": [
+          {"color": "green", "value": null}, {"color": "yellow", "value": 30}, {"color": "red", "value": 60}]}
+      }, "overrides": []}
+    },
+    {
+      "id": 2, "type": "stat", "title": "Aceptadas sin confirmar",
+      "gridPos": {"x": 5, "y": 0, "w": 5, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(max by (canal) (acuse_pendientes))", "instant": true}],
+      "options": {"colorMode": "none", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "fieldConfig": {"defaults": {"unit": "none", "decimals": 0}, "overrides": []}
+    },
+    {
+      "id": 3, "type": "stat", "title": "Pesos sin confirmar",
+      "gridPos": {"x": 10, "y": 0, "w": 5, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A", "instant": true,
+        "expr": "(sum(max by (canal) (acuse_pendientes_centavos{moneda=\"MXN\"})) or vector(0)) / 100"}],
+      "options": {"colorMode": "none", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "fieldConfig": {"defaults": {"unit": "currency:$", "decimals": 0}, "overrides": []}
+    },
+    {
+      "id": 4, "type": "stat", "title": "Esperan a una persona",
+      "description": "El receptor dijo que así nunca las va a aceptar. No se reintentan solas.",
+      "gridPos": {"x": 15, "y": 0, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(max by (canal) (acuse_apartadas))", "instant": true}],
+      "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "fieldConfig": {"defaults": {
+        "unit": "none", "decimals": 0,
+        "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}
+      }, "overrides": []}
+    },
+    {
+      "id": 5, "type": "stat", "title": "Confirmado en 30 s · objetivo 99 %",
+      "description": "Sobre lo aceptado en el periodo que se está viendo, no sobre lo confirmado.",
+      "gridPos": {"x": 19, "y": 0, "w": 5, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A", "instant": true,
+        "expr": "clamp_max(sum(increase(acuse_confirmacion_segundos_bucket{le=\"30.0\"}[$__range])) / sum(increase(acuse_aceptados_total[$__range] offset 30s)), 1)"}],
+      "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "fieldConfig": {"defaults": {
+        "unit": "percentunit", "decimals": 2,
+        "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 0.99}]}
+      }, "overrides": []}
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Lo que cree quien manda: envíos a los que contestaron que sí, por segundo",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A", "legendFormat": "{{canal}}",
+        "expr": "sum by (canal) (rate(acuse_envios_total{desenlace=\"depositado\"}[30s]))"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "custom": {"lineWidth": 2, "fillOpacity": 8, "showPoints": "never"}}, "overrides": []}
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Lo que falta de verdad: edad de la más vieja sin confirmar",
+      "description": "La línea roja es el minuto en que suena la alarma.",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A", "legendFormat": "{{canal}}",
+        "expr": "max by (canal) (acuse_pendiente_mas_antigua_segundos)"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "fieldConfig": {"defaults": {
+        "unit": "s", "min": 0,
+        "custom": {"lineWidth": 2, "fillOpacity": 8, "showPoints": "never", "thresholdsStyle": {"mode": "line"}},
+        "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "red", "value": 60}]}
+      }, "overrides": []}
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Peticiones de trabajo por segundo, según lo que se contestó",
+      "gridPos": {"x": 0, "y": 12, "w": 8, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A", "legendFormat": "{{codigo}}",
+        "expr": "sum by (codigo) (rate(acuse_http_segundos_count{ruta=\"/v1/trabajos\"}[30s]))"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0, "custom": {"lineWidth": 2, "fillOpacity": 0, "showPoints": "never"}}, "overrides": []}
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Cuánto tarda en aceptar",
+      "gridPos": {"x": 8, "y": 12, "w": 8, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"refId": "A", "legendFormat": "mediana", "expr": "histogram_quantile(0.5, sum by (le) (rate(acuse_http_segundos_bucket{ruta=\"/v1/trabajos\"}[1m])))"},
+        {"refId": "B", "legendFormat": "99 %", "expr": "histogram_quantile(0.99, sum by (le) (rate(acuse_http_segundos_bucket{ruta=\"/v1/trabajos\"}[1m])))"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0, "custom": {"lineWidth": 2, "fillOpacity": 0, "showPoints": "never"}}, "overrides": []}
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "De aceptado a confirmado por el banco",
+      "gridPos": {"x": 16, "y": 12, "w": 8, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"refId": "A", "legendFormat": "mediana", "expr": "histogram_quantile(0.5, sum by (le) (rate(acuse_confirmacion_segundos_bucket[1m])))"},
+        {"refId": "B", "legendFormat": "99 %", "expr": "histogram_quantile(0.99, sum by (le) (rate(acuse_confirmacion_segundos_bucket[1m])))"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0, "custom": {"lineWidth": 2, "fillOpacity": 0, "showPoints": "never"}}, "overrides": []}
+    },
+    {
+      "id": 11, "type": "state-timeline", "title": "Alarmas",
+      "gridPos": {"x": 0, "y": 19, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A", "legendFormat": "{{alertname}} {{canal}}",
+        "expr": "max by (alertname, canal) (ALERTS{alertstate=\"firing\"})"}],
+      "options": {"showValue": "never", "rowHeight": 0.7, "legend": {"showLegend": false}},
+      "fieldConfig": {"defaults": {
+        "noValue": "Ninguna ha sonado en este periodo", "color": {"mode": "fixed", "fixedColor": "red"},
+        "custom": {"fillOpacity": 80, "lineWidth": 0}
+      }, "overrides": []}
+    },
+    {
+      "id": 12, "type": "state-timeline", "title": "Qué instancia de la base acepta escrituras",
+      "gridPos": {"x": 12, "y": 19, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "legendFormat": "{{pod}}", "expr": "max by (pod) (cnpg_pg_replication_in_recovery)"}],
+      "options": {"showValue": "auto", "rowHeight": 0.7, "legend": {"showLegend": false}},
+      "fieldConfig": {"defaults": {
+        "custom": {"fillOpacity": 80, "lineWidth": 0},
+        "mappings": [{"type": "value", "options": {
+          "0": {"text": "primaria", "color": "green"}, "1": {"text": "réplica", "color": "#5a6270"}}}]
+      }, "overrides": []}
+    }
+  ]
+}

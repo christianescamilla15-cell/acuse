@@ -1,0 +1,5 @@
+apiVersion: v2
+name: basedatos
+description: Una base PostgreSQL cuidada por CloudNativePG, con copia síncrona si se pide.
+type: application
+version: 1.0.0

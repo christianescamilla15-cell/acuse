@@ -1,0 +1,267 @@
+"""Las transacciones del servicio, una por una, sobre SQLite. La concurrencia real está en test_servicio_postgres.py."""
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import func, select
+
+from acuse.modelo import EstadoEntrega
+from acuse.persistencia import EntregaORM, EventoORM
+from acuse.ruteo import SinRutaAplicable
+from acuse.servicio import libro
+from acuse.servicio.mensajes import Acuse, Desenlace, RespuestaAcuse, Resultado
+from acuse.servicio.tablas import SalidaORM
+
+from apoyo import nueva_bd
+from apoyo_servicio import PLAZO_S, RUTAS, Reloj, aceptar, pedido
+
+
+@pytest.fixture
+def reloj() -> Reloj:
+    return Reloj()
+
+
+@pytest.fixture
+def fabrica():
+    return nueva_bd()
+
+
+def tomar(fabrica, reloj, *, canal="banco-norte", lote=10, arriendo_s=30):
+    with fabrica() as ses:
+        return libro.tomar(ses, canal=canal, quien="a", lote=lote, arriendo_s=arriendo_s, momento=reloj())
+
+
+def asentar(fabrica, reloj, arriendo, ids, desenlace=Desenlace.DEPOSITADO):
+    resultados = {i: Resultado(desenlace, reloj(), "motivo") for i in ids}
+    with fabrica() as ses:
+        return libro.asentar(ses, arriendo, resultados, rutas=RUTAS, retroceso=lambda n: 2.0 ** n)
+
+
+def acusar(fabrica, reloj, entrega, huella=None):
+    with fabrica() as ses:
+        return libro.acusar(ses, "banco-norte", [Acuse(entrega, huella or pedido().huella)], reloj())[0]
+
+
+def mandar(fabrica, reloj, desenlace=Desenlace.DEPOSITADO):
+    arriendo, envios = tomar(fabrica, reloj)
+    asentar(fabrica, reloj, arriendo, [e.entrega_id for e in envios], desenlace)
+    return envios
+
+
+def ver(fabrica, entrega):
+    with fabrica() as ses:
+        return libro.consultar(ses, entrega)
+
+
+def tipos(fabrica, entrega) -> list[str]:
+    return [e.tipo for e in ver(fabrica, entrega)[2]]
+
+
+# ------------------------------------------------------------------------------------------------------- aceptar
+
+
+def test_aceptar_guarda_la_entrega_y_su_pendiente_juntas(fabrica, reloj):
+    entrega, salida, eventos = ver(fabrica, aceptar(fabrica, reloj))
+    assert (entrega.estado, entrega.canal, entrega.entregado) == (EstadoEntrega.PENDIENTE, "banco-norte", False)
+    assert (salida.abierta, salida.centavos, salida.huella) == (True, 152075, pedido().huella)
+    assert [e.tipo for e in eventos] == ["aceptado"]
+
+
+def test_si_el_pendiente_no_se_puede_guardar_tampoco_queda_la_entrega(fabrica, reloj, monkeypatch):
+    def reventar(*_a, **_k):
+        raise RuntimeError("se murió entre las dos escrituras")
+    monkeypatch.setattr(libro, "SalidaORM", reventar)
+    monkeypatch.setattr(libro, "_ya_aceptada", lambda *_: None)
+    with pytest.raises(RuntimeError):
+        aceptar(fabrica, reloj)
+    with fabrica() as ses:
+        assert ses.scalar(select(func.count()).select_from(EntregaORM)) == 0
+
+
+def test_la_misma_clave_con_lo_mismo_es_la_misma_entrega(fabrica, reloj):
+    with fabrica() as ses:
+        primera = libro.aceptar(ses, pedido(), RUTAS, reloj())
+    with fabrica() as ses:
+        segunda = libro.aceptar(ses, pedido(), RUTAS, reloj())
+    assert (primera.nueva, segunda.nueva, segunda.entrega_id) == (True, False, primera.entrega_id)
+    with fabrica() as ses:
+        assert ses.scalar(select(func.count()).select_from(SalidaORM)) == 1
+
+
+@pytest.mark.parametrize("cambio", [
+    {"importe": pedido().importe + 1}, {"referencia": "LIQ-9999"}, {"moneda": "USD"}, {"atributos": {"destino": "SUR"}},
+])
+def test_la_misma_clave_con_otro_contenido_no_pasa_ni_cambia_el_original(fabrica, reloj, cambio):
+    entrega = aceptar(fabrica, reloj)
+    with pytest.raises(libro.ClaveReusada):
+        aceptar(fabrica, reloj, pedido(**cambio))
+    assert ver(fabrica, entrega)[1].carga == pedido().carga
+
+
+def test_sin_ruta_no_se_guarda_nada_y_la_clave_queda_libre(fabrica, reloj):
+    with pytest.raises(SinRutaAplicable):
+        aceptar(fabrica, reloj, pedido(atributos={"destino": "OESTE"}))
+    assert aceptar(fabrica, reloj)          # la misma clave, ya con un destino que existe
+
+
+# ----------------------------------------------------------------------------------------------- tomar y asentar
+
+
+def test_lo_tomado_no_lo_ve_nadie_mas_hasta_que_vence_su_arriendo(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    assert [e.entrega_id for e in tomar(fabrica, reloj, arriendo_s=30)[1]] == [entrega]
+    assert tomar(fabrica, reloj)[1] == []
+    reloj.avanzar(31)
+    assert [e.entrega_id for e in tomar(fabrica, reloj)[1]] == [entrega]
+
+
+def test_un_despachador_que_despierta_tarde_no_pisa_lo_que_hizo_el_otro(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    arriendo_viejo, _ = tomar(fabrica, reloj, arriendo_s=30)
+    reloj.avanzar(31)
+    arriendo_nuevo, _ = tomar(fabrica, reloj)
+    assert asentar(fabrica, reloj, arriendo_nuevo, [entrega]).asentadas == 1
+    assert acusar(fabrica, reloj, entrega)[1] is RespuestaAcuse.ACUSADA
+
+    tarde = asentar(fabrica, reloj, arriendo_viejo, [entrega], Desenlace.FALLA)
+    assert (tarde.asentadas, tarde.perdidas) == (0, 1)
+    assert ver(fabrica, entrega)[0].estado is EstadoEntrega.ACUSADO
+
+
+def test_cada_despachador_toma_solo_lo_de_su_canal_y_primero_lo_mas_viejo(fabrica, reloj):
+    sur = aceptar(fabrica, reloj, pedido(1, atributos={"destino": "SUR"}))
+    norte = [aceptar(fabrica, reloj, pedido(n)) for n in (2, 3, 4)]
+    assert [e.entrega_id for e in tomar(fabrica, reloj, canal="banco-norte", lote=2)[1]] == norte[:2]
+    assert [e.entrega_id for e in tomar(fabrica, reloj, canal=None)[1]] == [sur, norte[2]]
+
+
+def test_que_el_receptor_conteste_que_si_no_es_una_entrega(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    mandar(fabrica, reloj)
+    fila, salida, _ = ver(fabrica, entrega)
+    assert (fila.estado, fila.entregado, fila.intentos, salida.abierta) == (EstadoEntrega.ENVIADO, False, 1, True)
+    assert tomar(fabrica, reloj)[1] == [], "dentro del plazo del acuse no se vuelve a mandar"
+
+
+def test_una_falla_se_reintenta_cada_vez_mas_espaciada(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    for intento, espera in ((1, 2), (2, 4), (3, 8)):
+        assert [e.intento for e in mandar(fabrica, reloj, Desenlace.FALLA)] == [intento]
+        assert ver(fabrica, entrega)[0].estado is EstadoEntrega.FALLIDO
+        reloj.avanzar(espera - 0.5)
+        assert tomar(fabrica, reloj)[1] == []
+        reloj.avanzar(0.6)
+    mandar(fabrica, reloj)
+    assert acusar(fabrica, reloj, entrega)[1] is RespuestaAcuse.ACUSADA
+
+
+def test_lo_que_el_receptor_nunca_va_a_aceptar_espera_a_una_persona(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    mandar(fabrica, reloj, Desenlace.RECHAZO)
+    reloj.avanzar(3600)
+    assert tomar(fabrica, reloj)[1] == [], "repetirlo igual no lo arregla"
+    with fabrica() as ses:
+        [pendiente] = libro.pendientes(ses, reloj())
+        assert (pendiente.abiertas, pendiente.apartadas) == (1, 1), "apartada no es resuelta: sigue contando"
+        assert libro.reabrir(ses, entrega, "ana", reloj())
+        assert not libro.reabrir(ses, entrega, "ana", reloj()), "ya no está apartada"
+        assert not libro.reabrir(ses, "no-existe", "ana", reloj())
+    assert [e.entrega_id for e in tomar(fabrica, reloj)[1]] == [entrega]
+    assert [(e.tipo, e.actor) for e in ver(fabrica, entrega)[2]][-1] == ("reabierto", "ana")
+
+
+def test_sin_acuse_a_tiempo_se_vuelve_a_mandar_lo_mismo_byte_por_byte(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    [primero] = mandar(fabrica, reloj)
+    reloj.avanzar(PLAZO_S + 1)
+    [segundo] = mandar(fabrica, reloj)
+    assert (segundo.entrega_id, segundo.carga, segundo.intento) == (primero.entrega_id, primero.carga, 2)
+    assert tipos(fabrica, entrega) == ["aceptado", "enviado", "sin_acuse", "enviado"]
+
+
+def test_a_un_receptor_lento_se_le_espera_el_doble_en_cada_reenvio(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    plazos = []
+    for _ in range(6):
+        assert mandar(fabrica, reloj), "ya había vencido"
+        plazos.append(ver(fabrica, entrega)[0].plazo_acuse_s)
+        reloj.avanzar(plazos[-1] + 1)
+    assert plazos == [10, 20, 40, 80, 80, 80]
+
+
+# -------------------------------------------------------------------------------------------------------- acusar
+
+
+def test_el_acuse_con_la_huella_correcta_cierra_la_entrega(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    mandar(fabrica, reloj)
+    reloj.avanzar(3)
+    _, respuesta, segundos = acusar(fabrica, reloj, entrega)
+    fila, salida, _ = ver(fabrica, entrega)
+    assert respuesta is RespuestaAcuse.ACUSADA and 3 < segundos < 4
+    assert (fila.entregado, fila.acuse_por, salida.abierta) == (True, "banco-norte", False)
+    reloj.avanzar(3600)
+    assert tomar(fabrica, reloj)[1] == []
+
+
+def test_un_acuse_repetido_no_cambia_quien_ni_cuando(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    mandar(fabrica, reloj)
+    acusar(fabrica, reloj, entrega)
+    antes = ver(fabrica, entrega)[0].acusado_en
+    assert acusar(fabrica, reloj, entrega)[1:] == (RespuestaAcuse.YA_ACUSADA, None)
+    assert ver(fabrica, entrega)[0].acusado_en == antes
+    assert tipos(fabrica, entrega).count("acusado") == 1
+
+
+def test_un_acuse_de_otro_contenido_no_es_una_entrega(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    mandar(fabrica, reloj)
+    otra = pedido(importe=pedido().importe + 1).huella
+    assert acusar(fabrica, reloj, entrega, otra)[1] is RespuestaAcuse.HUELLA_DISTINTA
+    assert ver(fabrica, entrega)[0].estado is EstadoEntrega.ENVIADO
+    assert "acuse_huella_distinta" in tipos(fabrica, entrega)
+
+
+def test_un_acuse_que_se_adelanta_al_asiento_se_repite_y_entra(fabrica, reloj):
+    """El banco puede confirmar antes de que el despachador alcance a escribir que lo mandó."""
+    entrega = aceptar(fabrica, reloj)
+    arriendo, _ = tomar(fabrica, reloj)
+    assert acusar(fabrica, reloj, entrega)[1] is RespuestaAcuse.AUN_NO_ENVIADA
+    asentar(fabrica, reloj, arriendo, [entrega])
+    assert acusar(fabrica, reloj, entrega)[1] is RespuestaAcuse.ACUSADA
+
+
+def test_un_acuse_tardio_queda_escrito_y_lo_cierra_el_reenvio(fabrica, reloj):
+    entrega = aceptar(fabrica, reloj)
+    mandar(fabrica, reloj)
+    reloj.avanzar(PLAZO_S + 1)
+    arriendo, _ = tomar(fabrica, reloj)
+    assert acusar(fabrica, reloj, entrega)[1] is RespuestaAcuse.TARDIA
+    assert ver(fabrica, entrega)[0].estado is EstadoEntrega.SIN_ACUSE, "el incumplimiento ocurrió: no se borra"
+    asentar(fabrica, reloj, arriendo, [entrega])
+    assert acusar(fabrica, reloj, entrega)[1] is RespuestaAcuse.ACUSADA
+    assert tipos(fabrica, entrega) == ["aceptado", "enviado", "sin_acuse", "acuse_tardio", "enviado", "acusado"]
+
+
+def test_un_acuse_de_algo_que_nadie_mando_queda_en_la_bitacora(fabrica, reloj):
+    assert acusar(fabrica, reloj, "fantasma")[1] is RespuestaAcuse.DESCONOCIDA
+    with fabrica() as ses:
+        evento = ses.scalars(select(EventoORM)).one()
+        assert (evento.tipo, evento.entrega_id, evento.actor) == ("acuse_sin_entrega", None, "banco-norte")
+
+
+# ----------------------------------------------------------------------------------------------------- pendientes
+
+
+def test_lo_pendiente_envejece_aunque_nadie_haga_nada(fabrica, reloj):
+    aceptar(fabrica, reloj, pedido(1))
+    aceptar(fabrica, reloj, pedido(2, moneda="USD"))
+    cerrada = aceptar(fabrica, reloj, pedido(3, atributos={"destino": "SUR"}))
+    arriendo, _ = tomar(fabrica, reloj, canal="banco-sur")
+    asentar(fabrica, reloj, arriendo, [cerrada])
+    acusar(fabrica, reloj, cerrada, pedido(3).huella)
+    reloj.avanzar(120)
+    with fabrica() as ses:
+        filas = {(p.canal, p.moneda): p for p in libro.pendientes(ses, reloj())}
+    assert filas.keys() == {("banco-norte", "MXN"), ("banco-norte", "USD")}, "lo confirmado ya no cuenta"
+    assert all(p.mas_antigua_s > 120 and p.centavos == 152075 for p in filas.values())

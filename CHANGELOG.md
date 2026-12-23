@@ -2,6 +2,29 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versiones [SemVer](https://semver.org/lang/es/).
 
+## [1.0.0] · 2026-12-23
+
+Hasta aquí era una demostración del modelo. Ahora es también un servicio que acepta trabajos, los manda por la red y no
+los da por entregados hasta que el receptor confirma lo que guardó.
+
+### Agregado
+- El servicio (`acuse/servicio/`): API, despachadores y migraciones sobre PostgreSQL, con el contrato en
+  `docs/api/servicio.json`. Una sola transacción para aceptar, arriendo para mandar, reenvío hasta que confirmen y acuse
+  firmado con la huella de lo guardado (ADR 0007 y 0008).
+- La plataforma (`plataforma/`): un clúster desechable y todo lo que corre en él, en dos pilas de Terraform con sus
+  pruebas y tres charts. Red cerrada por omisión, nivel `restricted`, tres instancias de base con réplica síncrona
+  (ADR 0010).
+- Objetivos, alarmas y tablero (`plataforma/observabilidad/`), con cada alarma probada sonando (ADR 0009).
+- El laboratorio (`laboratorio/`): bancos simulados que contestan que sí y guardan después, carga constante, siete fallas
+  provocadas y un cuadre de tres cuentas al centavo que se prueba a sí mismo. Corre completo en `plataforma.yml`.
+- 144 historias de dos muertes seguidas, sin perder ni duplicar un pago; el mismo recorrido con un emisor que se conforma
+  con un 202 pierde 17.
+- El CI prueba candados y carreras contra PostgreSQL, y revisa la plataforma sin clúster.
+
+### Cambiado
+- `httpx` pasa a `httpx2` en pruebas y servicio: es la que recomienda Starlette para su cliente de pruebas.
+- La imagen tiene dos etapas finales: el producto (la de siempre) y los bancos simulados (`--target laboratorio`).
+
 ## [0.2.0] · 2026-11-24
 
 ### Agregado

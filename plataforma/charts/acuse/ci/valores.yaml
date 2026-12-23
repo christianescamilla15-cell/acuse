@@ -1,0 +1,12 @@
+# Valores de ejemplo para revisar el chart sin clúster (helm lint, kubeconform, trivy). Los de verdad los pone Terraform.
+imagen: {etiqueta: ejemplo}
+api: {puertoNodo: 30080}
+baseDatos: {secreto: acuse-bd-app}
+llaveAcuses: {secreto: llave-acuses}
+rutas:
+  canales:
+    banco-norte: {url: "http://banco.banco-norte.svc:8000/v1/liquidaciones", plazo_acuse_s: 10}
+    banco-sur: {url: "http://banco.banco-sur.svc:8000/v1/liquidaciones", plazo_acuse_s: 10}
+  reglas:
+    - {nombre: a-banco-norte, canal: banco-norte, cuando: {destino: NORTE}, prioridad: 10}
+    - {nombre: a-banco-sur, canal: banco-sur, cuando: {destino: SUR}, prioridad: 20}

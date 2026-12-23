@@ -1,0 +1,708 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Acuse · servicio",
+    "description": "Acepta liquidaciones, las manda a su receptor y no las da por entregadas hasta que él confirma.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/v1/trabajos": {
+      "post": {
+        "tags": [
+          "trabajos"
+        ],
+        "summary": "Aceptar un trabajo",
+        "description": "Guarda el trabajo y lo que falta por hacer con él en una sola transacción, y sólo entonces contesta.",
+        "operationId": "aceptar_v1_trabajos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,64}$",
+              "description": "La elige el cliente, una por trabajo. Repetirla con el mismo contenido no duplica nada.",
+              "title": "Idempotency-Key"
+            },
+            "description": "La elige el cliente, una por trabajo. Repetirla con el mismo contenido no duplica nada."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrabajoEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Aceptado: ya está guardado y alguien lo va a mandar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrabajoSalida"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Ya se había aceptado; es la misma entrega.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrabajoSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo no es JSON legible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La petición no se puede aceptar así. No se guardó nada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/acuses": {
+      "post": {
+        "tags": [
+          "acuses"
+        ],
+        "summary": "Confirmar lo recibido",
+        "description": "Sólo el receptor cierra una entrega, y sólo si lo que guardó es lo que se le mandó.",
+        "operationId": "acusar_v1_acuses_post",
+        "parameters": [
+          {
+            "name": "Acuse-Firma",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Acuse-Firma"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoteAcuses"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Qué pasó con cada acuse, en el orden en que llegaron.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AcuseSalida"
+                  },
+                  "title": "Response Acusar V1 Acuses Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "La firma no es del receptor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo no es JSON legible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La petición no se puede aceptar así. No se guardó nada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entregas/{entrega}": {
+      "get": {
+        "tags": [
+          "entregas"
+        ],
+        "summary": "Consultar una entrega y su historia",
+        "description": "El estado de hoy y la secuencia completa: con eso se explica cualquier entrega sin abrir la base.",
+        "operationId": "consultar_v1_entregas__entrega__get",
+        "parameters": [
+          {
+            "name": "entrega",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entrega"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dónde va y todo lo que le ha pasado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaSalida"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La petición no se puede aceptar así. No se guardó nada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entregas/{entrega}/reintento": {
+      "post": {
+        "tags": [
+          "entregas"
+        ],
+        "summary": "Reabrir una entrega apartada",
+        "description": "Lo que el receptor rechazó en definitiva no se reintenta solo. Alguien lo revisa y lo reabre aquí.",
+        "operationId": "reabrir_v1_entregas__entrega__reintento_post",
+        "parameters": [
+          {
+            "name": "entrega",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entrega"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reapertura"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Se va a volver a intentar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Reabrir V1 Entregas  Entrega  Reintento Post"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está apartada: no hay nada que reabrir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo no es JSON legible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La petición no se puede aceptar así. No se guardó nada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AcuseEntrada": {
+        "properties": {
+          "entrega": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Entrega"
+          },
+          "huella": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Huella",
+            "description": "SHA-256 de `[\"referencia\",\"importe\",\"moneda\"]`, calculado sobre lo que el receptor GUARDÓ."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entrega",
+          "huella"
+        ],
+        "title": "AcuseEntrada"
+      },
+      "AcuseSalida": {
+        "properties": {
+          "entrega": {
+            "type": "string",
+            "title": "Entrega"
+          },
+          "respuesta": {
+            "$ref": "#/components/schemas/RespuestaAcuse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega",
+          "respuesta"
+        ],
+        "title": "AcuseSalida"
+      },
+      "EntregaSalida": {
+        "properties": {
+          "entrega": {
+            "type": "string",
+            "title": "Entrega"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "canal": {
+            "type": "string",
+            "title": "Canal"
+          },
+          "importe": {
+            "type": "string",
+            "title": "Importe"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoEntrega"
+          },
+          "entregado": {
+            "type": "boolean",
+            "title": "Entregado",
+            "description": "Sólo es verdadero cuando el receptor confirmó."
+          },
+          "intentos": {
+            "type": "integer",
+            "title": "Intentos"
+          },
+          "aceptada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Aceptada En"
+          },
+          "enviada_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviada En"
+          },
+          "acusada_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acusada En"
+          },
+          "acuse_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acuse Por"
+          },
+          "apartada": {
+            "type": "boolean",
+            "title": "Apartada",
+            "description": "No se reintenta sola: espera a que una persona la reabra."
+          },
+          "detalle": {
+            "type": "string",
+            "title": "Detalle"
+          },
+          "historia": {
+            "items": {
+              "$ref": "#/components/schemas/EventoSalida"
+            },
+            "type": "array",
+            "title": "Historia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega",
+          "referencia",
+          "canal",
+          "importe",
+          "moneda",
+          "estado",
+          "entregado",
+          "intentos",
+          "aceptada_en",
+          "enviada_en",
+          "acusada_en",
+          "acuse_por",
+          "apartada",
+          "detalle",
+          "historia"
+        ],
+        "title": "EntregaSalida"
+      },
+      "EstadoEntrega": {
+        "type": "string",
+        "enum": [
+          "PENDIENTE",
+          "ENVIADO",
+          "ACUSADO",
+          "SIN_ACUSE",
+          "FALLIDO",
+          "RECHAZADO"
+        ],
+        "title": "EstadoEntrega"
+      },
+      "EventoSalida": {
+        "properties": {
+          "momento": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Momento"
+          },
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "detalle": {
+            "type": "string",
+            "title": "Detalle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "momento",
+          "tipo",
+          "actor",
+          "detalle"
+        ],
+        "title": "EventoSalida"
+      },
+      "LoteAcuses": {
+        "properties": {
+          "receptor": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Receptor",
+            "examples": [
+              "banco-norte"
+            ]
+          },
+          "acuses": {
+            "items": {
+              "$ref": "#/components/schemas/AcuseEntrada"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Acuses"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "receptor",
+          "acuses"
+        ],
+        "title": "LoteAcuses"
+      },
+      "Problema": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "detalle": {
+            "type": "string",
+            "title": "Detalle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detalle"
+        ],
+        "title": "Problema"
+      },
+      "Reapertura": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Actor",
+            "description": "Quién decide que se vuelva a intentar."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "actor"
+        ],
+        "title": "Reapertura"
+      },
+      "RespuestaAcuse": {
+        "type": "string",
+        "enum": [
+          "acusada",
+          "ya_acusada",
+          "aun_no_enviada",
+          "tardia",
+          "huella_distinta",
+          "desconocida"
+        ],
+        "title": "RespuestaAcuse",
+        "description": "Qué pasó con cada acuse. El receptor decide con esto si ya terminó o debe volver a avisar."
+      },
+      "TrabajoEntrada": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Referencia",
+            "description": "Folio de negocio.",
+            "examples": [
+              "LIQ-000123"
+            ]
+          },
+          "importe": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}\\.[0-9]{2}$",
+            "title": "Importe",
+            "description": "Texto con dos decimales exactos y mayor que cero. El servicio no redondea dinero ajeno.",
+            "examples": [
+              "1520.75"
+            ]
+          },
+          "moneda": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Moneda",
+            "examples": [
+              "MXN"
+            ]
+          },
+          "atributos": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 10,
+            "title": "Atributos",
+            "description": "Con esto se elige el canal.",
+            "examples": [
+              {
+                "destino": "NORTE"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "importe",
+          "moneda"
+        ],
+        "title": "TrabajoEntrada"
+      },
+      "TrabajoSalida": {
+        "properties": {
+          "entrega": {
+            "type": "string",
+            "title": "Entrega",
+            "description": "Con este id se consulta y con éste acusa el receptor."
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoEntrega"
+          },
+          "canal": {
+            "type": "string",
+            "title": "Canal"
+          },
+          "nueva": {
+            "type": "boolean",
+            "title": "Nueva",
+            "description": "Falso si la clave ya se había aceptado con este mismo contenido."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega",
+          "estado",
+          "canal",
+          "nueva"
+        ],
+        "title": "TrabajoSalida"
+      }
+    }
+  }
+}

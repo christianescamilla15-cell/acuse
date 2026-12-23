@@ -1,0 +1,74 @@
+{{- range $canal := keys .Values.rutas.canales | sortAlpha }}
+{{- with $ }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: despachador-{{ $canal }}
+  labels:
+    {{- include "acuse.etiquetas" . | nindent 4 }}
+    app.kubernetes.io/component: despachador
+    acuse/canal: {{ $canal }}
+spec:
+  replicas: {{ .Values.despachador.replicas }}
+  revisionHistoryLimit: 3
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  minReadySeconds: 5
+  selector:
+    matchLabels: &quien
+      app.kubernetes.io/name: acuse
+      app.kubernetes.io/component: despachador
+      acuse/canal: {{ $canal }}
+  template:
+    metadata:
+      labels:
+        {{- include "acuse.etiquetas" . | nindent 8 }}
+        app.kubernetes.io/component: despachador
+        acuse/canal: {{ $canal }}
+      annotations:
+        {{- include "acuse.anotaciones" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # Alcanza para terminar de mandar y asentar lo que ya tomó; si no, se libera solo al vencer su arriendo.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- include "acuse.seguridadPod" . | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: *quien}
+      containers:
+        - name: despachador
+          image: {{ include "acuse.imagen" . }}
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, acuse.servicio, despachador]
+          env:
+            {{- include "acuse.entorno" . | nindent 12 }}
+            - {name: ACUSE_CANAL, value: {{ $canal }}}
+            - {name: ACUSE_LOTE, value: {{ .Values.despachador.lote | quote }}}
+            - {name: ACUSE_HILOS, value: {{ .Values.despachador.hilos | quote }}}
+            - {name: ACUSE_ESPERA_HTTP_S, value: {{ .Values.despachador.esperaHttpS | quote }}}
+            - {name: ACUSE_ARRIENDO_S, value: {{ .Values.despachador.arriendoS | quote }}}
+          ports: [{name: http, containerPort: 8000}]
+          volumeMounts: [{name: rutas, mountPath: /config, readOnly: true}]
+          startupProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.despachador.recursos | nindent 12 }}
+          securityContext:
+            {{- include "acuse.seguridadContenedor" . | nindent 12 }}
+      volumes:
+        - name: rutas
+          configMap: {name: acuse-rutas}
+{{- end }}
+{{- end }}
