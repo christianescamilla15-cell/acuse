@@ -1,48 +1,53 @@
 {
  "origen": {
   "fecha": "2026-12-23",
-  "corrida": "https://github.com/christianescamilla15-cell/acuse/actions/runs/51317806204"
+  "corrida": "https://github.com/christianescamilla15-cell/acuse/actions/runs/51354520078"
  },
  "configuracion": {
   "por_segundo": 40.0,
-  "segundos": 600
+  "segundos": 900
  },
  "cuentas": {
   "cuadra": true,
   "carga_sin_contradicciones": true,
-  "bandeja_vacia_en_s": 0.3,
+  "bandeja_vacia_en_s": 2.4,
   "cuadre": {
    "cuadra": true,
-   "aceptados": 24000,
-   "abonados": 24000,
+   "aceptados": 36000,
+   "abonados": 36000,
    "sin_respuesta_al_cliente": 0,
    "centavos_por_banco_y_moneda": {
-    "banco-norte MXN": 52773249050,
-    "banco-norte USD": 5625002299,
-    "banco-sur MXN": 54757020367,
-    "banco-sur USD": 5931319848
+    "banco-norte MXN": 79885643868,
+    "banco-norte USD": 8558073521,
+    "banco-sur MXN": 81236145301,
+    "banco-sur USD": 9086708911
    },
-   "se_habrian_perdido_sin_acuse": 310,
+   "se_habrian_perdido_sin_acuse": 28,
    "centavos_que_se_habrian_perdido": {
-    "MXN": 1331883601,
-    "USD": 176596021
+    "MXN": 106761474,
+    "USD": 13747779
    },
-   "llegaron_mas_de_una_vez": 2278,
-   "confirmadas_a_tiempo": 22424,
+   "llegaron_mas_de_una_vez": 2140,
+   "confirmadas_a_tiempo": 34509,
    "a_tiempo_s": 30,
    "demora_s": {
-    "p50": 0.54,
-    "p95": 46.49,
-    "p99": 94.19,
-    "maxima": 107.73
+    "p50": 0.51,
+    "p95": 18.57,
+    "p99": 88.2,
+    "maxima": 106.09
    },
    "hallazgos": {},
    "control_negativo": {
     "un abono que falta en el banco": true,
     "un abono repetido con otra clave": true,
+    "un abono que nadie mandó": true,
     "un centavo de más en el banco": true,
+    "un centavo de más en lo que pidió el cliente": true,
     "un abono que fue al otro banco": true,
+    "un pago que Acuse mandó al banco que no era": true,
+    "la misma clave con otro contenido": true,
     "un aceptado que Acuse no tiene": true,
+    "un id que no es el que se le dio al cliente": true,
     "una entrega que nadie pidió": true,
     "una entrega que quedó sin confirmar": true,
     "las tres cuentas vacías": true
@@ -50,21 +55,21 @@
   },
   "carga": {
    "pedidos_por_segundo": 40.0,
-   "segundos": 600,
-   "aceptados": 24000,
+   "segundos": 900,
+   "aceptados": 36000,
    "sin_respuesta": 0,
-   "intentos": 29959,
+   "intentos": 42723,
    "respuestas": {
-    "202": 24000,
-    "503": 5239,
-    "200": 480,
-    "422": 240
+    "202": 36000,
+    "503": 5643,
+    "200": 720,
+    "422": 360
    },
-   "repetidos_por_el_cliente": 1065,
+   "repetidos_por_el_cliente": 1121,
    "demora_ms": {
-    "p50": 11.0,
-    "p95": 3310.9,
-    "p99": 20658.2
+    "p50": 8.7,
+    "p95": 236.4,
+    "p99": 15916.8
    },
    "raros": [],
    "cuantos_raros": 0
@@ -75,16 +80,23 @@
   "diferencias": "",
   "archivos_de_estado": 2,
   "el_nombre_del_secreto_esta": true,
-  "la_llave_esta": false
+  "alguna_llave_esta": false,
+  "cada_banco_tiene_solo_la_suya": true
+ },
+ "helm": {
+  "sin_diferencias": true,
+  "diferencias": "",
+  "un_cambio_a_mano_se_nota": true,
+  "terraform_lo_nota": false
  },
  "objetivos": {
   "aceptar": {
    "meta": 0.995,
-   "logrado": 0.8251276744884676
+   "logrado": 0.8679165788919317
   },
   "confirmar": {
    "meta": 0.99,
-   "logrado": 0.9343333333333333
+   "logrado": 0.9585833333333333
   }
  },
  "fallas": [
@@ -92,91 +104,98 @@
    "nombre": "Muere una réplica de la API",
    "se_esperaba": "Las otras dos siguen aceptando",
    "segundo": 20.1,
-   "duro_s": 7.7,
+   "tope_sin_aceptar_s": 2,
+   "duro_s": 7.2,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
    "medido": {
-    "pod": "acuse-api-6d4547dd98-9v7gf",
-    "completa_en_s": 4.7
+    "pod": "acuse-api-7694755b7d-4rlhd",
+    "completa_en_s": 4.6
    },
    "peticiones_mal": 0,
    "sin_aceptar_s": 0.1
   },
   {
-   "nombre": "Muere un despachador",
-   "se_esperaba": "El otro termina lo que dejó a medias",
-   "segundo": 57.8,
-   "duro_s": 5.2,
+   "nombre": "Muere un despachador con envíos a medias",
+   "se_esperaba": "Al vencerse su turno, otro los termina",
+   "segundo": 57.3,
+   "tope_sin_aceptar_s": 2,
+   "duro_s": 22.6,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
    "medido": {
-    "pod": "despachador-banco-norte-6868c65b69-8dbqp",
-    "completa_en_s": 4.7
+    "pod": "despachador-banco-norte-768787d858-895bg",
+    "dejo_a_medias": 6,
+    "confirmadas_en_s": 20.3
    },
    "peticiones_mal": 0,
-   "sin_aceptar_s": 0.1
+   "sin_aceptar_s": 0.5
   },
   {
    "nombre": "Muere el banco con pagos en memoria",
    "se_esperaba": "Ya había dicho que sí; sin acuse, se le mandan otra vez",
-   "segundo": 93.0,
-   "duro_s": 7.5,
+   "segundo": 109.9,
+   "tope_sin_aceptar_s": 2,
+   "duro_s": 4.3,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
    "medido": {
     "pods": [
-     "banco-5f95c86b8d-8fcv9",
-     "banco-5f95c86b8d-vb5qb"
+     "banco-85dc7dbd85-cg74q",
+     "banco-85dc7dbd85-jkdrw"
     ],
-    "completa_en_s": 5.8
+    "completa_en_s": 3.4
    },
    "peticiones_mal": 0,
-   "sin_aceptar_s": 0.1
+   "sin_aceptar_s": 0.0
   },
   {
    "nombre": "Muere la base primaria",
    "se_esperaba": "Otra toma el mando con todo lo aceptado",
-   "segundo": 130.5,
-   "duro_s": 42.0,
+   "segundo": 144.2,
+   "tope_sin_aceptar_s": 45,
+   "duro_s": 32.4,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
    "medido": {
     "era": "acuse-bd-1",
     "es": "acuse-bd-2",
-    "relevo_en_s": 18.5,
-    "completa_en_s": 41.0
+    "relevo_en_s": 18.4,
+    "completa_en_s": 31.6
    },
-   "peticiones_mal": 4673,
-   "sin_aceptar_s": 21.6
+   "peticiones_mal": 4834,
+   "sin_aceptar_s": 21.1
   },
   {
    "nombre": "Alguien borra a mano una regla de red",
    "se_esperaba": "Los envíos se ven bien y aun así suena; Terraform dice qué falta y lo repone; el otro banco ni se entera",
-   "segundo": 262.5,
-   "duro_s": 115.6,
+   "segundo": 266.6,
+   "tope_sin_aceptar_s": 2,
+   "duro_s": 113.9,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
    "medido": {
-    "alarma_en_s": 91.1,
-    "envios_que_se_vieron_bien": 5029,
+    "alarma_en_s": 93.8,
+    "envios_que_se_vieron_bien": 5274,
     "envios_que_se_vieron_mal": 0,
     "terraform_dijo": "kubernetes_network_policy_v1.acusar[\"banco-norte\"] will be created",
-    "al_corriente_en_s": 11.2,
-    "peor_espera_del_vecino_s": 0.8
+    "al_corriente_en_s": 10.2,
+    "peor_espera_del_vecino_s": 1.1
    },
    "peticiones_mal": 0,
-   "sin_aceptar_s": 0.1
+   "sin_aceptar_s": 0.5
   },
   {
    "nombre": "Se despliega una versión que no arranca",
-   "se_esperaba": "No llega a atender a nadie y Helm regresa a la anterior",
-   "segundo": 408.1,
-   "duro_s": 97.4,
+   "se_esperaba": "No llega a atender a nadie y Helm regresa a la anterior, que puede con la base que dejó la nueva",
+   "segundo": 410.5,
+   "tope_sin_aceptar_s": 2,
+   "duro_s": 98.7,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
@@ -186,28 +205,47 @@
     "despachadores_sanos": {
      "banco-norte": 2,
      "banco-sur": 2
-    }
+    },
+    "pod_nuevo_con_la_base_nueva_en_s": 3.4
    },
    "peticiones_mal": 0,
-   "sin_aceptar_s": 0.1
+   "sin_aceptar_s": 0.7
   },
   {
    "nombre": "Se vacía el nodo de la base primaria",
    "se_esperaba": "Entrega el mando antes de irse",
-   "segundo": 535.5,
-   "duro_s": 24.6,
+   "segundo": 539.2,
+   "tope_sin_aceptar_s": 20,
+   "duro_s": 20.0,
    "cumplio": true,
    "con_carga": true,
    "motivo": "",
    "medido": {
-    "nodo": "acuse-worker3",
-    "vacio_en_s": 12.5,
+    "nodo": "acuse-worker",
+    "vacio_en_s": 8.3,
     "era": "acuse-bd-2",
     "es": "acuse-bd-3",
-    "completa_en_s": 11.5
+    "completa_tras_devolverlo_en_s": 11.2
    },
-   "peticiones_mal": 559,
-   "sin_aceptar_s": 5.7
+   "peticiones_mal": 786,
+   "sin_aceptar_s": 6.4
+  },
+  {
+   "nombre": "Kubernetes deja de contestar",
+   "se_esperaba": "Los pagos no pasan por él: nada se detiene, tampoco la base",
+   "segundo": 589.2,
+   "tope_sin_aceptar_s": 2,
+   "duro_s": 41.0,
+   "cumplio": true,
+   "con_carga": true,
+   "motivo": "",
+   "medido": {
+    "sin_contestar_s": 40.1,
+    "volvio_en_s": 0.2,
+    "la_primaria_sigue_siendo": "acuse-bd-3"
+   },
+   "peticiones_mal": 0,
+   "sin_aceptar_s": 0.4
   }
  ]
 }

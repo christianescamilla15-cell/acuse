@@ -30,7 +30,7 @@ FONDOS = {
 DICHOS = {
     "es": {
         "titulo": "Alguien borra una regla de red: los envíos exitosos suben y no se confirma ni un pago",
-        "corrida": "{ritmo:g} pagos por segundo durante {minutos:g} minutos, con siete fallas. "
+        "corrida": "{ritmo:g} pagos por segundo durante {minutos:g} minutos, con ocho fallas. "
                    "Se aceptaron {aceptados:,} y se abonaron {abonados:,}.",
         "arriba": "Lo que ve quien manda: envíos por segundo a los que el banco contestó que sí",
         "abajo": "Lo que de verdad pasó: segundos que lleva esperando el pago más viejo sin confirmar",
@@ -40,11 +40,12 @@ DICHOS = {
                        "{vecino} no se atrasa.",
         "fallas": ("Muere una réplica de la API", "Muere un despachador", "Muere el banco con pagos en memoria",
                    "Muere la base primaria", "Alguien borra a mano una regla de red",
-                   "Se despliega una versión que no arranca", "Se vacía el nodo de la base primaria"),
+                   "Se despliega una versión que no arranca", "Se vacía el nodo de la base primaria",
+                   "Kubernetes deja de contestar"),
     },
     "en": {
         "titulo": "Someone deletes a network rule: successful sends go up and not one payment is confirmed",
-        "corrida": "{ritmo:g} payments per second for {minutos:g} minutes, with seven failures. "
+        "corrida": "{ritmo:g} payments per second for {minutos:g} minutes, with eight failures. "
                    "{aceptados:,} accepted, {abonados:,} credited.",
         "arriba": "What the sender sees: sends per second the bank answered with a yes",
         "abajo": "What really happened: seconds the oldest unconfirmed payment has been waiting",
@@ -54,7 +55,8 @@ DICHOS = {
                        "doesn't fall behind.",
         "fallas": ("An API replica dies", "A dispatcher dies", "The bank dies with payments in memory",
                    "The primary database dies", "Someone deletes a network rule by hand",
-                   "A version that can't start is deployed", "The primary database's node is drained"),
+                   "A version that can't start is deployed", "The primary database's node is drained",
+                   "Kubernetes stops answering"),
     },
 }
 Puntos = list[list[float]]
