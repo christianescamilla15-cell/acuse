@@ -6,7 +6,7 @@ const EL_BANCO_ANTES_DE_GUARDAR = 12;       // la historia que más enseña: só
 const AVISOS = new Set(['acusada', 'ya_acusada', 'tardia', 'aun_no_enviada']);
 
 const pedido = new URLSearchParams(location.search).get('lang');
-const idioma = pedido in TEXTOS ? pedido : navigator.language.startsWith('es') ? 'es' : 'en';
+const idioma = Object.hasOwn(TEXTOS, pedido) ? pedido : navigator.language.startsWith('es') ? 'es' : 'en';
 const T = TEXTOS[idioma];
 const $ = (selector, en = document) => en.querySelector(selector);
 const decir = (clave, datos = {}) => T[clave].replace(/\{(\w+)\}/g, (_, dato) => datos[dato]);
@@ -29,7 +29,11 @@ function traducir() {
   Object.assign($('#idioma'), { textContent: T.otro_idioma, href: `?lang=${otro}`, hreflang: otro, lang: otro });
 }
 
-const historias = await (await fetch('historias.json')).json();
+traducir();
+const historias = await fetch('historias.json').then((respuesta) => respuesta.json()).catch((error) => {
+  $('#sin-historias').hidden = false;
+  throw error;
+});
 const caidas = [{ emisor: 0, banco: 0 }, { emisor: 0, banco: 0 }];      // una por vuelta; 0 es que no se cae
 const elegida = () => indice(...caidas.map((c) => [c.emisor, c.banco]));
 let actual = 0;
@@ -149,7 +153,6 @@ function otraQueSePierde() {
   mostrar();
 }
 
-traducir();
 montarFormato();
 montarMapas();
 $('#tumbar').addEventListener('click', () => {
@@ -160,4 +163,4 @@ $('#reiniciar').addEventListener('click', () => { irA(0); $('#tumbar').focus({ p
 $('#probar').addEventListener('click', probarTodas);
 $('#otra').addEventListener('click', otraQueSePierde);
 pintar(false);
-$('#juego').hidden = false;
+for (const seccion of document.querySelectorAll('.juego, .todas')) seccion.hidden = false;

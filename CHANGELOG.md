@@ -26,7 +26,7 @@ los da por entregados hasta que el receptor confirma lo que guardó.
 - 144 historias de dos muertes seguidas, sin perder ni duplicar un pago; el mismo recorrido con un emisor que se conforma
   con un 202 pierde 17.
 - La demo publicada (`demo/`): eliges qué se cae y en qué momento, y ves quién pierde el pago. Enseña esas 144 historias,
-  grabadas del servicio; una prueba revisa que sigan siendo las suyas. En español y en inglés.
+  grabadas del servicio; en cada cambio, un navegador la recorre y la compara con él. En español y en inglés.
 - El CI prueba candados y carreras contra PostgreSQL, y revisa la plataforma sin clúster.
 
 ### Cambiado

@@ -52,7 +52,8 @@ jobs:
         run: for archivo in web/app.js demo/*.mjs; do node --check "$archivo"; done
       # pytest sale con 5 si no encontró pruebas: eso ya falla. La cobertura se reporta, no es la compuerta; la
       # compuerta es docs/reglas.md (una prueba por regla, verificada por tests/test_reglas_doc.py), la paridad
-      # golden con sus controles negativos y el contrato. Incluye la E2E (uvicorn como proceso) y Schemathesis.
+      # golden con sus controles negativos y el contrato. Incluye la E2E (uvicorn como proceso), Schemathesis y la
+      # demo en el Chrome que ya trae la máquina del CI.
       - run: pytest -q --junitxml=reporte.xml --cov --cov-report=xml --cov-report=term
       - run: python3 herramientas/verificar_reportes.py pytest reporte.xml
       - name: golden y contrato al día (también lo exigen las pruebas)

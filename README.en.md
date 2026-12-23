@@ -97,7 +97,7 @@ system that settles for “received” loses 17 of those payments. Courier loses
 
 ## How it's tested
 
-[147 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
+[148 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
 
 | | |
 |---|---|

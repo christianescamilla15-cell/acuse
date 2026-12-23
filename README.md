@@ -93,7 +93,7 @@ seguidas. Un sistema que se conforma con «recibido» pierde 17 de esos pagos. C
 
 ## Cómo está probado
 
-[147 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
+[148 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
 
 | | |
 |---|---|

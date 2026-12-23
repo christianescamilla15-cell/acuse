@@ -1,5 +1,6 @@
 """La demo pública (``demo/``) enseña corridas grabadas del servicio, y aquí se cuida que lo sigan siendo.
 
+Un Chrome sin ventana la visita como una persona: marca las 144 combinaciones y lee lo que quedó a la vista.
 Para volver a grabarlas, después de revisar por qué cambiaron: ``ACUSE_REGENERAR_DEMO=1 pytest tests/test_demo.py``
 """
 from __future__ import annotations
@@ -8,16 +9,17 @@ import json
 import os
 import re
 import shutil
-import subprocess
 
 import pytest
 
+import navegador
 from apoyo import RAIZ_REPO
 from apoyo_servicio import pedido
 from historias import HISTORIAS, recorrer
 
 DEMO = RAIZ_REPO / "demo"
 EVIDENCIA = json.loads((RAIZ_REPO / "docs" / "evidencia" / "evidencia.json").read_text(encoding="utf-8"))
+VISITA = (RAIZ_REPO / "tests" / "visita_demo.js").read_text(encoding="utf-8")
 
 
 def _grabar() -> str:
@@ -28,14 +30,19 @@ def _grabar() -> str:
 
 
 @pytest.fixture(scope="module")
-def pagina() -> dict:
-    node = shutil.which("node")
-    if node is None:
-        assert not os.environ.get("CI"), "el CI necesita node: sin él nadie compara la página con el programa"
-        pytest.skip("sin node no se puede leer lo que cuenta la página")
-    salida = subprocess.run([node, str(RAIZ_REPO / "tests" / "demo_en_node.mjs")], capture_output=True, text=True,
-                            timeout=60, check=True)
-    return json.loads(salida.stdout)
+def visitar(tmp_path_factory):
+    if navegador.CHROME is None:
+        assert not os.environ.get("CI"), "el CI necesita Chrome: sin él nadie compara la página con el servicio"
+        pytest.skip("sin Chrome no se puede ver la demo")
+    return lambda consulta, carpeta=DEMO: navegador.visitar(
+        carpeta, consulta, VISITA, tmp_path_factory.mktemp("chrome"))
+
+
+@pytest.fixture(scope="module", params=["es", "en"])
+def pagina(request, visitar) -> dict:
+    vista, errores = visitar(f"?lang={request.param}")
+    assert errores == [] and vista["idioma"] == request.param
+    return vista
 
 
 def test_las_historias_de_la_demo_son_las_que_corre_el_servicio():
@@ -46,15 +53,32 @@ def test_las_historias_de_la_demo_son_las_que_corre_el_servicio():
     assert archivo.read_text(encoding="utf-8") == _grabar()
 
 
-def test_la_pagina_encuentra_cada_historia_y_cuenta_lo_mismo_que_el_cuadre(pagina):
-    assert pagina["orden"] == list(range(len(HISTORIAS))) == list(range(144))
-    for quien, confiado in (("confiado", True), ("courier", False)):
+def test_la_pagina_ensena_cada_historia_como_la_corrio_el_servicio(pagina):
+    textos = pagina["textos"][pagina["idioma"]]
+    emisores = [recorrer(confiado=confiado) for confiado in (True, False)]
+    assert len(pagina["historias"]) == len(HISTORIAS) == 144
+    for i, (*tiras, estado) in enumerate(pagina["historias"]):
+        importe = f"${pedido(i).importe:,.2f}"
+        for tira, (_, vistas) in zip(tiras, emisores, strict=True):
+            llego = vistas[i]["veces"] > 0
+            assert tira == [f"{pedido(i).referencia}  {importe}", textos["llego" if llego else "perdido"],
+                            importe if llego else "$0.00", sum(map(len, vistas[i]["rondas"]))]
+        perdido = tiras[0][1] == textos["perdido"]
+        frase = textos["estado_inicio" if i == 0 else "estado_perdido" if perdido else "estado_llego"]
+        assert re.fullmatch(re.escape(frase).replace(r"\{envios\}", r"(?!undefined)[a-z ]+"), estado)
+    assert pagina["botones"] == [textos[t] for t in ("llego", "perdido", "perdido", "perdido")]
+
+
+def test_la_pagina_cuenta_lo_mismo_que_el_cuadre(pagina):
+    perdidas_por_emisor = []
+    for mapa, confiado in zip(pagina["mapas"], (True, False), strict=True):
         informe, _ = recorrer(confiado=confiado)
-        assert pagina["cuentas"][quien] == {
-            "perdidas": sum(tipo == "NO_LLEGO" for tipo, _ in informe.hallazgos),
-            "repetidas": informe.cifras["llegaron_mas_de_una_vez"],
-        }
-    assert pagina["cuentas"]["courier"]["perdidas"] == 0 < pagina["cuentas"]["confiado"]["perdidas"]
+        perdidas = sum(tipo == "NO_LLEGO" for tipo, _ in informe.hallazgos)
+        repetidas = informe.cifras["llegaron_mas_de_una_vez"]
+        frase = pagina["textos"][pagina["idioma"]]["todas_repetidas"].replace("{n}", str(repetidas))
+        assert mapa == [str(perdidas), frase, len(HISTORIAS) - perdidas - repetidas, perdidas, repetidas]
+        perdidas_por_emisor.append(perdidas)
+    assert perdidas_por_emisor[0] > 0 == perdidas_por_emisor[1]
 
 
 def test_la_pagina_dice_lo_mismo_en_los_dos_idiomas_y_tiene_texto_para_cada_paso(pagina):
@@ -62,25 +86,32 @@ def test_la_pagina_dice_lo_mismo_en_los_dos_idiomas_y_tiene_texto_para_cada_paso
     huecos = {i: {k: sorted(re.findall(r"\{\w+\}", t)) for k, t in pagina["textos"][i].items()} for i in ("es", "en")}
     assert huecos["es"] == huecos["en"]
     pasos = {p for confiado in (True, False) for h in recorrer(confiado=confiado)[1] for r in h["rondas"] for p in r}
-    pedidos = set(re.findall(r'data-t="(\w+)"', (DEMO / "index.html").read_text(encoding="utf-8")))
-    assert pedidos and pedidos | pasos <= es.keys() == en.keys()
+    assert pasos <= es.keys() == en.keys()
+    assert pagina["pedidos"] and all(texto == pagina["textos"][pagina["idioma"]][t] for t, texto in pagina["pedidos"])
 
 
-def test_las_cifras_de_la_demo_son_las_de_la_corrida_guardada_y_las_de_sus_pagos(pagina):
+def test_un_idioma_que_no_existe_no_deja_la_pagina_en_blanco(visitar):
+    vista, errores = visitar("?lang=constructor")
+    assert errores == [] and vista["idioma"] in ("es", "en") and "juego" in vista["secciones"]
+
+
+def test_si_faltan_las_historias_la_pagina_lo_dice(visitar, tmp_path):
+    vista, errores = visitar("?lang=es", shutil.copytree(
+        DEMO, tmp_path / "demo", ignore=shutil.ignore_patterns("historias.json")))
+    assert vista["secciones"] == ["sin-historias", "porque", "corrida"] and errores
+
+
+def test_las_cifras_de_la_demo_son_las_de_la_corrida_guardada(pagina):
     cuadre = EVIDENCIA["cuentas"]["cuadre"]
     perdido = {m: f"${c / 100:,.2f} {m}" for m, c in cuadre["centavos_que_se_habrian_perdido"].items()}
-    for textos in pagina["textos"].values():
-        assert f"{cuadre['aceptados']:,}" in textos["corrida_titulo"]
-        for cifra in (f" {cuadre['se_habrian_perdido_sin_acuse']}:", *perdido.values()):
-            assert cifra in textos["corrida_texto"]
+    textos = pagina["textos"][pagina["idioma"]]
+    assert f"{cuadre['aceptados']:,}" in textos["corrida_titulo"]
+    for cifra in (f" {cuadre['se_habrian_perdido_sin_acuse']}:", *perdido.values()):
+        assert cifra in textos["corrida_texto"]
     html = (DEMO / "index.html").read_text(encoding="utf-8")
-    comprobante = re.findall(r'<dt data-t="(\w+)"></dt><dd>([\d,]+)</dd>', html)
-    assert dict(comprobante) == {
+    assert dict(re.findall(r'<dt data-t="(\w+)"></dt><dd>([\d,]+)</dd>', html)) == {
         "aceptados": f"{cuadre['aceptados']:,}", "abonados": f"{cuadre['abonados']:,}",
         "repetidos": f"{cuadre['llegaron_mas_de_una_vez']:,}", "fallas": str(len(EVIDENCIA["fallas"])),
     }
     assert f'datetime="{EVIDENCIA["origen"]["fecha"]}"' in html
     assert cuadre["aceptados"] == cuadre["abonados"] and cuadre["cuadra"]
-    programa = (DEMO / "app.mjs").read_text(encoding="utf-8")
-    assert f"const IMPORTE = {pedido().importe};" in programa
-    assert pedido(12).referencia == "LIQ-0012" and "`LIQ-${String(actual).padStart(4, '0')} " in programa
