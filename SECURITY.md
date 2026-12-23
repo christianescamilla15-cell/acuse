@@ -7,10 +7,13 @@ publico el arreglo con su aviso. Por favor no abras un issue público para vulne
 
 ## Alcance
 
-Acuse es una demostración: **no tiene autenticación ni multi-tenencia** y sus canales están simulados (ver README,
-«Lo que Acuse NO hace»). No lo expongas a terceros tal cual. Sí cuentan como vulnerabilidad: ejecución de código,
-lectura de archivos fuera de `web/` a través del tablero, inyección en el tablero (HTML/JS) y cualquier forma de
-marcar una entrega como ACUSADO sin pasar por un acuse con actor.
+- **La demo** no tiene autenticación ni separa clientes, y sus canales están simulados.
+- **El servicio** sí comprueba quién confirma un pago (HMAC con la huella de lo guardado), pero todavía no autentica a
+  quien lo pide (ver README, «Lo que no es»).
+
+No expongas ninguno de los dos a terceros tal cual. Sí cuentan como vulnerabilidad: ejecución de código, lectura de
+archivos fuera de `web/` a través del tablero, inyección en el tablero (HTML/JS), cualquier forma de marcar una entrega
+como `ACUSADO` sin un acuse válido y cualquier forma de leer la llave de los acuses.
 
 ## Qué revisa cada cambio
 

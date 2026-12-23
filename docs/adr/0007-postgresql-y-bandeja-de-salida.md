@@ -29,7 +29,12 @@ sistemas. Entre una y otra cabe una muerte, y lo que queda es un pago aceptado q
 
 ## Consecuencias
 - Con menos de dos instancias sanas **no se acepta nada**. Es a propósito, y está en el RUNBOOK.
-- Cada aceptación cuesta un viaje a otra réplica. La demora medida con fallas y todo está en el README.
+- Cada aceptación cuesta un viaje a otra réplica. La demora medida, con fallas y todo, está en la
+  [evidencia](../evidencia/README.md).
+- Si la primaria se muere sin despedirse, la réplica espera 15 segundos antes de tomar el mando. Es lo que tarda en
+  vencer el turno de la otra (`primaryLease`), y es lo que impide que haya dos a la vez. Se puede acortar, pero entonces
+  bastaría un rato lento de la API de Kubernetes para tirar una primaria sana. Cuando el cambio es ordenado, como al
+  vaciar un nodo, la primaria entrega su turno y no hay espera.
 - Las filas cerradas se quedan en `salidas`. No estorban para buscar trabajo (no están en el índice), pero ocupan disco:
   falta una purga con fecha, y no existe todavía.
 - La carrera entre peticiones iguales, dos despachadores y acuses simultáneos sólo se ve con el motor de verdad:

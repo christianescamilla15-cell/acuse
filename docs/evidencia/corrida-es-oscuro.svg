@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="t d">
+<title id="t">Alguien borra una regla de red: los envíos exitosos suben y no se confirma ni un pago</title><desc id="d">Con la regla borrada, los envíos contestados por banco-norte suben, porque lo que nadie confirma se manda otra vez. La edad del pago más viejo sin confirmar llega a 105 segundos. banco-sur no se atrasa.</desc>
+<style>text{font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#efefef}.titulo{font-size:19px;font-weight:600}.rotulo{font-weight:600}.ficha{font-size:12px;font-weight:600}.rotulo,.apoyo{paint-order:stroke;stroke:#191919;stroke-width:6px;stroke-linejoin:round}.apoyo,.eje{fill:#9c9c9c}.eje{font-size:12px;font-variant-numeric:tabular-nums}.linea{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}</style>
+<rect width="960" height="600" fill="#191919"/>
+<text x="16.0" y="30.0" class="titulo" text-anchor="start">Alguien borra una regla de red: los envíos exitosos suben y no se confirma ni un pago</text>
+<text x="16.0" y="52.0" class="apoyo" text-anchor="start">40 pagos por segundo durante 10 minutos, con siete fallas. Se aceptaron 24,000 y se abonaron 24,000.</text>
+<path d="M16 76h18" class="linea" stroke="#338ced"/>
+<text x="42.0" y="80.0" class="apoyo" text-anchor="start">banco-norte</text>
+<path d="M136 76h18" class="linea" stroke="#e76624"/>
+<text x="162.0" y="80.0" class="apoyo" text-anchor="start">banco-sur</text>
+<path d="M78.0 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="78.0" cy="104" r="10" fill="#383838"/>
+<text x="78.0" y="108.0" class="ficha" text-anchor="middle">1</text>
+<path d="M134.3 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="134.3" cy="104" r="10" fill="#383838"/>
+<text x="134.3" y="108.0" class="ficha" text-anchor="middle">2</text>
+<path d="M186.9 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="186.9" cy="104" r="10" fill="#383838"/>
+<text x="186.9" y="108.0" class="ficha" text-anchor="middle">3</text>
+<path d="M242.9 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="242.9" cy="104" r="10" fill="#383838"/>
+<text x="242.9" y="108.0" class="ficha" text-anchor="middle">4</text>
+<path d="M440.0 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="440.0" cy="104" r="10" fill="#383838"/>
+<text x="440.0" y="108.0" class="ficha" text-anchor="middle">5</text>
+<path d="M657.4 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="657.4" cy="104" r="10" fill="#383838"/>
+<text x="657.4" y="108.0" class="ficha" text-anchor="middle">6</text>
+<path d="M847.7 114V490" stroke="#9c9c9c" stroke-opacity=".45"/>
+<circle cx="847.7" cy="104" r="10" fill="#383838"/>
+<text x="847.7" y="108.0" class="ficha" text-anchor="middle">7</text>
+<rect x="578.1" y="324" width="22.4" height="166" fill="#dc3c3d" fill-opacity=".12"/>
+<text x="610.5" y="362.0" class="rotulo" text-anchor="start">▲ suena la alarma</text>
+<text x="48.0" y="136.0" class="rotulo" text-anchor="start">Lo que ve quien manda: envíos por segundo a los que el banco contestó que sí</text>
+<path d="M48 260.0H944" stroke="#333333"/>
+<text x="40.0" y="264.0" class="eje" text-anchor="end">0</text>
+<path d="M48 232.5H944" stroke="#333333"/>
+<text x="40.0" y="236.5" class="eje" text-anchor="end">25</text>
+<path d="M48 205.0H944" stroke="#333333"/>
+<text x="40.0" y="209.0" class="eje" text-anchor="end">50</text>
+<path d="M48 177.5H944" stroke="#333333"/>
+<text x="40.0" y="181.5" class="eje" text-anchor="end">75</text>
+<path d="M48 150.0H944" stroke="#333333"/>
+<text x="40.0" y="154.0" class="eje" text-anchor="end">100</text>
+<path d="M70.4 251.0L77.9 247.0L85.3 244.0L92.8 238.7L100.3 238.4L107.7 238.5L115.2 239.1L122.7 239.0L130.1 239.3L137.6 238.8L145.1 240.5L152.5 239.5L160.0 239.0L167.5 239.1L174.9 240.2L182.4 239.4L189.9 238.7L197.3 238.5L204.8 238.2L212.3 238.5L219.7 238.4L227.2 238.5L234.7 238.4L242.1 238.0L249.6 239.4L257.1 243.2L264.5 247.2L272.0 252.0L279.5 255.6L286.9 249.3L294.4 233.8L301.9 229.2L309.3 223.0L316.8 220.5L324.3 225.8L331.7 236.8L339.2 237.6L346.7 239.1L354.1 238.4L361.6 237.9L369.1 238.5L376.5 238.0L384.0 238.0L391.5 237.6L398.9 237.7L406.4 237.3L413.9 238.2L421.3 238.7L428.8 239.4L436.3 239.1L443.7 239.1L451.2 238.0L458.7 236.8L466.1 232.9L473.6 228.1L481.1 222.5L488.5 219.0L496.0 212.7L503.5 207.2L510.9 204.5L518.4 200.6L525.9 195.9L533.3 196.7L540.8 196.4L548.3 193.2L555.7 194.6L563.2 187.0L570.7 179.6L578.1 176.2L585.6 177.4L593.1 170.5L600.5 176.4L608.0 180.4L615.5 189.4L622.9 197.7L630.4 212.9L637.9 223.0L645.3 232.1L652.8 236.4L660.3 237.4L667.7 237.3L675.2 238.0L682.7 238.4L690.1 238.0L697.6 237.7L705.1 237.8L712.5 237.8L720.0 237.2L727.5 237.3L734.9 237.8L742.4 237.6L749.9 237.0L757.3 237.7L764.8 237.7L772.3 238.1L779.7 237.6L787.2 237.6L794.7 237.7L802.1 238.2L809.6 238.0L817.1 238.9L824.5 239.0L832.0 239.5L839.5 239.4L846.9 239.3L854.4 240.0L861.9 239.8L869.3 241.3L876.8 239.8L884.3 234.3L891.7 228.9L899.2 228.3L906.7 227.0L914.1 227.8L921.6 233.6L929.1 237.6L936.5 238.2L944.0 237.6" class="linea" stroke="#338ced"/>
+<path d="M62.9 256.9L70.4 250.8L77.9 247.3L85.3 243.5L92.8 238.3L100.3 237.6L107.7 237.4L115.2 236.8L122.7 236.5L130.1 236.1L137.6 237.3L145.1 237.3L152.5 237.2L160.0 237.3L167.5 237.6L174.9 237.3L182.4 236.9L189.9 237.3L197.3 239.6L204.8 237.8L212.3 236.3L219.7 236.8L227.2 237.1L234.7 234.9L242.1 237.0L249.6 239.6L257.1 243.9L264.5 248.0L272.0 252.5L279.5 256.0L286.9 248.0L294.4 233.7L301.9 227.4L309.3 223.5L316.8 219.7L324.3 225.8L331.7 236.2L339.2 238.1L346.7 237.8L354.1 237.1L361.6 238.2L369.1 237.8L376.5 237.3L384.0 238.0L391.5 238.7L398.9 238.4L406.4 237.9L413.9 238.1L421.3 236.9L428.8 236.5L436.3 237.0L443.7 237.8L451.2 238.3L458.7 238.9L466.1 238.6L473.6 238.6L481.1 237.8L488.5 238.1L496.0 236.0L503.5 237.6L510.9 237.0L518.4 237.3L525.9 236.6L533.3 238.4L540.8 237.9L548.3 237.7L555.7 237.9L563.2 237.8L570.7 238.0L578.1 237.5L585.6 237.8L593.1 237.2L600.5 238.3L608.0 238.2L615.5 238.4L622.9 237.3L630.4 237.7L637.9 237.3L645.3 237.6L652.8 237.8L660.3 238.5L667.7 239.0L675.2 238.6L682.7 238.3L690.1 238.4L697.6 238.6L705.1 238.2L712.5 238.1L720.0 238.1L727.5 238.5L734.9 238.5L742.4 238.9L749.9 238.8L757.3 239.1L764.8 238.1L772.3 238.2L779.7 238.0L787.2 238.1L794.7 238.0L802.1 238.1L809.6 237.2L817.1 237.7L824.5 237.3L832.0 236.3L839.5 236.2L846.9 237.1L854.4 237.5L861.9 240.6L869.3 244.2L876.8 247.2L884.3 244.3L891.7 241.9L899.2 238.9L906.7 236.9L914.1 233.2L921.6 236.8L929.1 237.6L936.5 238.1L944.0 238.0" class="linea" stroke="#e76624"/>
+<text x="48.0" y="310.0" class="rotulo" text-anchor="start">Lo que de verdad pasó: segundos que lleva esperando el pago más viejo sin confirmar</text>
+<path d="M48 490.0H944" stroke="#333333"/>
+<text x="40.0" y="494.0" class="eje" text-anchor="end">0</text>
+<path d="M48 434.7H944" stroke="#333333"/>
+<text x="40.0" y="438.7" class="eje" text-anchor="end">50</text>
+<path d="M48 379.3H944" stroke="#333333"/>
+<text x="40.0" y="383.3" class="eje" text-anchor="end">100</text>
+<path d="M48 324.0H944" stroke="#333333"/>
+<text x="40.0" y="328.0" class="eje" text-anchor="end">150</text>
+<path d="M48.0 490.0L55.5 489.2L62.9 489.3L70.4 489.5L77.9 489.3L85.3 489.1L92.8 489.4L100.3 489.2L107.7 489.3L115.2 489.5L122.7 489.1L130.1 489.3L137.6 489.1L145.1 489.1L152.5 489.3L160.0 489.4L167.5 489.2L174.9 489.2L182.4 489.1L189.9 489.4L197.3 489.4L204.8 489.1L212.3 489.2L219.7 489.4L227.2 489.6L234.7 489.2L242.1 489.2M279.5 465.5L286.9 484.7L294.4 482.7L301.9 489.5L309.3 489.0L316.8 489.3L324.3 489.5L331.7 489.2L339.2 489.4L346.7 489.2L354.1 489.1L361.6 489.5L369.1 489.1L376.5 489.2L384.0 489.3L391.5 489.3L398.9 489.1L406.4 489.6L413.9 489.6L421.3 489.3L428.8 489.5L436.3 489.1L443.7 489.3L451.2 484.2L458.7 478.6L466.1 473.1L473.6 467.6L481.1 462.0L488.5 456.5L496.0 451.0L503.5 445.4L510.9 439.9L518.4 434.4L525.9 428.8L533.3 423.3L540.8 417.8L548.3 412.2L555.7 406.7L563.2 401.2L570.7 395.6L578.1 390.1L585.6 384.6L593.1 379.0L600.5 373.5L608.0 447.9L615.5 477.3L622.9 489.2L630.4 489.2L637.9 489.1L645.3 489.5L652.8 489.3L660.3 489.1L667.7 489.4L675.2 489.2L682.7 488.9L690.1 489.4L697.6 489.4L705.1 489.4L712.5 489.5L720.0 489.3L727.5 489.5L734.9 489.1L742.4 489.2L749.9 489.3L757.3 489.4L764.8 489.2L772.3 489.6L779.7 489.2L787.2 489.3L794.7 489.3L802.1 489.2L809.6 489.2L817.1 489.5L824.5 489.1L832.0 489.3L839.5 489.4L846.9 489.1L854.4 488.3L861.9 480.4L869.3 477.3L876.8 469.1L884.3 463.8L891.7 461.1L899.2 489.3L906.7 489.2L914.1 489.2L921.6 489.3L929.1 489.4L936.5 489.3L944.0 489.3" class="linea" stroke="#338ced"/>
+<path d="M48.0 490.0L55.5 489.1L62.9 489.3L70.4 489.3L77.9 489.2L85.3 489.3L92.8 489.3L100.3 489.3L107.7 489.4L115.2 489.3L122.7 489.3L130.1 489.4L137.6 489.4L145.1 489.1L152.5 489.2L160.0 489.1L167.5 489.1L174.9 489.2L182.4 489.4L189.9 489.3L197.3 485.0L204.8 479.5L212.3 489.1L219.7 489.4L227.2 489.2L234.7 489.2L242.1 489.5M279.5 465.9L286.9 484.0L294.4 479.4L301.9 489.3L309.3 489.3L316.8 489.5L324.3 489.4L331.7 489.2L339.2 489.4L346.7 489.3L354.1 489.5L361.6 489.1L369.1 489.2L376.5 489.5L384.0 489.5L391.5 489.2L398.9 489.2L406.4 489.5L413.9 489.5L421.3 489.4L428.8 489.1L436.3 489.1L443.7 489.5L451.2 489.2L458.7 489.4L466.1 489.5L473.6 489.2L481.1 489.3L488.5 489.4L496.0 489.2L503.5 489.3L510.9 489.5L518.4 489.2L525.9 489.2L533.3 489.3L540.8 489.3L548.3 489.3L555.7 489.4L563.2 489.1L570.7 489.3L578.1 489.4L585.6 489.2L593.1 489.5L600.5 489.3L608.0 489.3L615.5 489.3L622.9 489.2L630.4 489.1L637.9 489.2L645.3 489.6L652.8 489.3L660.3 489.2L667.7 489.1L675.2 489.0L682.7 489.3L690.1 489.3L697.6 489.3L705.1 489.1L712.5 489.3L720.0 489.3L727.5 489.2L734.9 489.3L742.4 489.3L749.9 489.3L757.3 489.2L764.8 489.2L772.3 489.4L779.7 489.4L787.2 489.2L794.7 489.3L802.1 489.4L809.6 489.3L817.1 489.2L824.5 489.3L832.0 489.2L839.5 489.4L846.9 489.5L854.4 488.7L861.9 483.2L869.3 486.5L876.8 478.8L884.3 473.5L891.7 468.0L899.2 489.3L906.7 489.1L914.1 489.3L921.6 489.1L929.1 489.3L936.5 489.3L944.0 489.2" class="linea" stroke="#e76624"/>
+<path d="M48 423.6H944" stroke="#9c9c9c" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="944.0" y="416.6" class="apoyo" text-anchor="end">límite: 60 s</text>
+<circle cx="600.5" cy="373.5" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="590.5" y="377.5" class="rotulo" text-anchor="end">105 s</text>
+<text x="48.0" y="510.0" class="eje" text-anchor="middle">0</text>
+<text x="227.2" y="510.0" class="eje" text-anchor="middle">2 min</text>
+<text x="406.4" y="510.0" class="eje" text-anchor="middle">4 min</text>
+<text x="585.6" y="510.0" class="eje" text-anchor="middle">6 min</text>
+<text x="764.8" y="510.0" class="eje" text-anchor="middle">8 min</text>
+<text x="944.0" y="510.0" class="eje" text-anchor="end">10 min</text>
+<text x="16.0" y="546.0" class="apoyo" text-anchor="start">1 · Muere una réplica de la API</text>
+<text x="328.0" y="546.0" class="apoyo" text-anchor="start">2 · Muere un despachador</text>
+<text x="640.0" y="546.0" class="apoyo" text-anchor="start">3 · Muere el banco con pagos en memoria</text>
+<text x="16.0" y="566.0" class="apoyo" text-anchor="start">4 · Muere la base primaria</text>
+<text x="328.0" y="566.0" class="apoyo" text-anchor="start">5 · Alguien borra a mano una regla de red</text>
+<text x="640.0" y="566.0" class="apoyo" text-anchor="start">6 · Se despliega una versión que no arranca</text>
+<text x="16.0" y="586.0" class="apoyo" text-anchor="start">7 · Se vacía el nodo de la base primaria</text>
+</svg>

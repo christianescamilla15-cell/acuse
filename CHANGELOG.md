@@ -17,6 +17,10 @@ los da por entregados hasta que el receptor confirma lo que guardó.
 - Objetivos, alarmas y tablero (`plataforma/observabilidad/`), con cada alarma probada sonando (ADR 0009).
 - El laboratorio (`laboratorio/`): bancos simulados que contestan que sí y guardan después, carga constante, siete fallas
   provocadas y un cuadre de tres cuentas al centavo que se prueba a sí mismo. Corre completo en `plataforma.yml`.
+- Un cortacircuitos en la API: con la base caída contesta 503 en el momento, en vez de dejar colgadas las peticiones, que
+  fue lo que enseñó la primera corrida del laboratorio (ADR 0011).
+- La evidencia de una corrida (`docs/evidencia/`), con su gráfica. Una prueba revisa que las cifras del README y la
+  gráfica sean las de esa corrida.
 - 144 historias de dos muertes seguidas, sin perder ni duplicar un pago; el mismo recorrido con un emisor que se conforma
   con un 202 pierde 17.
 - El CI prueba candados y carreras contra PostgreSQL, y revisa la plataforma sin clúster.
@@ -24,6 +28,8 @@ los da por entregados hasta que el receptor confirma lo que guardó.
 ### Cambiado
 - `httpx` pasa a `httpx2` en pruebas y servicio: es la que recomienda Starlette para su cliente de pruebas.
 - La imagen tiene dos etapas finales: el producto (la de siempre) y los bancos simulados (`--target laboratorio`).
+- El README presenta el servicio, en español y en inglés. La explicación del modelo y el guion de la demo pasan a
+  `docs/modelo.md`.
 
 ## [0.2.0] · 2026-11-24
 

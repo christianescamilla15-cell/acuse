@@ -188,7 +188,7 @@ sequenceDiagram
 | ¿Y si se muere el despachador con un lote tomado? | Vence el arriendo y lo toma otro ([ADR 0008](../adr/0008-arriendo-y-reenvio.md)) |
 | ¿Y si el banco dijo que sí y lo perdió? | Vence el plazo del acuse y se manda lo mismo, con la misma clave |
 | ¿Y si lo perdido era sólo la respuesta? | Le llega dos veces; reconoce la clave y abona una |
-| ¿Y si se muere la base? | Asume el mando otra que tenga todo lo confirmado; mientras tanto, 503 ([ADR 0007](../adr/0007-postgresql-y-bandeja-de-salida.md)) |
+| ¿Y si se muere la base? | Asume el mando otra que tenga todo lo confirmado ([ADR 0007](../adr/0007-postgresql-y-bandeja-de-salida.md)); mientras tanto, 503 de inmediato ([ADR 0011](../adr/0011-contestar-que-no-de-inmediato.md)) |
 | ¿Y si todo contesta bien y nada llega? | Suena por la edad de la más vieja, no por errores ([ADR 0009](../adr/0009-objetivos-y-alarmas.md)) |
 
 Cómo se levanta y se rompe: [plataforma/README.md](../../plataforma/README.md).
@@ -198,4 +198,4 @@ Cómo se levanta y se rompe: [plataforma/README.md](../../plataforma/README.md).
 [`docs/adr/`](../adr/): 0001 registrar decisiones · 0002 acuse verificable del receptor · 0003 ruteo explícito ·
 0004 máquina de estados por eventos · 0005 cifras control con oráculo independiente · 0006 SQLite como
 persistencia de la demo · 0007 PostgreSQL y bandeja de salida · 0008 arriendo y reenvío · 0009 objetivos y alarmas ·
-0010 dos pilas de Terraform y lo que no cubren.
+0010 dos pilas de Terraform y lo que no cubren · 0011 con la base caída, contestar que no de inmediato.
