@@ -4,9 +4,9 @@
 # Las herramientas de pruebas viven en requirements-dev.txt y NO van a la imagen.
 #
 # Directas
-fastapi==0.165.0
-uvicorn[standard]==0.54.0
-SQLAlchemy==2.1.9
+fastapi==0.168.1
+uvicorn[standard]==0.58.0
+SQLAlchemy==2.1.10
 pydantic==2.14.4
 # Sólo las usa el servicio (acuse/servicio): base, migraciones, envío a los receptores y medidas
 alembic==1.20.1
@@ -21,18 +21,18 @@ click==8.5.1
 h11==0.16.0
 httpcore2==2.18.1
 httptools==0.9.0
-idna==3.20
+idna==3.22
 Mako==1.4.3
 MarkupSafe==3.0.4
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.1
 psycopg-binary==3.3.10
 pydantic_core==2.50.5
 python-dotenv==1.2.4
-PyYAML==6.0.4
+PyYAML==6.0.5
 starlette==1.10.0
 truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
-uvloop==0.23.0
+uvloop==0.24.0
 watchfiles==1.3.0
 websockets==17.4
