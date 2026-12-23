@@ -28,11 +28,10 @@ capabilities: {drop: [ALL]}
 - {name: ACUSE_RUTAS, value: /config/rutas.json}
 {{- end }}
 
-{{/* Si cambian las rutas o la llave, cambian estas anotaciones y los pods se renuevan solos. */}}
+{{/* Si cambian las rutas, cambia su huella y los pods se renuevan solos. */}}
 {{- define "acuse.anotaciones" -}}
 prometheus.io/scrape: "true"
 prometheus.io/port: "8000"
 prometheus.io/path: /metrics
 acuse/huella-rutas: {{ toJson .Values.rutas | sha256sum | trunc 16 | quote }}
-acuse/revision-llave: {{ .Values.llaveAcuses.revision | quote }}
 {{- end }}

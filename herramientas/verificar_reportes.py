@@ -4,6 +4,7 @@ subían el paquete). Este script falla si el reporte de una herramienta no prueb
 
     python3 herramientas/verificar_reportes.py semgrep semgrep.json
     python3 herramientas/verificar_reportes.py trivy trivy.json
+    python3 herramientas/verificar_reportes.py config config.json Dockerfile plataforma/cluster …   # qué debía mirar
     python3 herramientas/verificar_reportes.py sbom sbom.spdx.json
     python3 herramientas/verificar_reportes.py pytest reporte.xml
     python3 herramientas/verificar_reportes.py depurar-sarif semgrep.sarif   # quita lo suprimido en el código
@@ -25,6 +26,14 @@ def trivy(d: dict) -> tuple[int, str]:
     resultados = d.get('Results') or []
     paquetes = sum(len(r.get('Packages') or []) for r in resultados)
     return len(resultados), f'{len(resultados)} manifiestos, {paquetes} paquetes inventariados'
+
+
+def config(d: dict, debia: list[str]) -> tuple[int, str]:
+    """Lo que Trivy no puede leer lo salta, y termina en verde: aquí se le dice qué tenía que haber revisado."""
+    hechas = {r['Target']: sum((r.get('MisconfSummary') or {}).values()) for r in d.get('Results') or []}
+    if faltan := [x for x in debia if not hechas.get(x)]:
+        return 0, f'no revisó {", ".join(faltan)}'
+    return sum(hechas.values()), f'{sum(hechas.values())} comprobaciones en {len(hechas)} archivos o carpetas'
 
 
 def sbom(d: dict) -> tuple[int, str]:
@@ -68,10 +77,11 @@ def main() -> int:
         n, texto = pytest(archivo)
     else:
         d = json.loads(archivo.read_text(encoding='utf-8'))
-        n, texto = {'semgrep': semgrep, 'trivy': trivy, 'sbom': sbom}[tipo](d)
+        n, texto = config(d, sys.argv[3:]) if tipo == 'config' else {
+            'semgrep': semgrep, 'trivy': trivy, 'sbom': sbom}[tipo](d)
     print(f'{tipo}: {texto}')
     if n <= 0:
-        print(f'{tipo}: no analizó nada → falla (un check vacío no es un check verde)')
+        print(f'{tipo}: no analizó lo que debía → falla (un check vacío no es un check verde)')
         return 1
     return 0
 

@@ -87,8 +87,12 @@ tests:
     input_series:
       - series: 'acuse_apartadas{canal="banco-sur"}'
         values: 0x4 3x20
+      # La edad no las cuenta: si lo hiciera, la otra alarma sonaría hasta que alguien las atendiera y taparía lo demás.
+      - series: 'acuse_pendiente_mas_antigua_segundos{canal="banco-sur", pod="api-1"}'
+        values: 0x24
     alert_rule_test:
       - {eval_time: 6m, alertname: EntregasApartadas, exp_alerts: []}
+      - {eval_time: 8m, alertname: EntregaAtorada, exp_alerts: []}
       - eval_time: 8m
         alertname: EntregasApartadas
         exp_alerts:

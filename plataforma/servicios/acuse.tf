@@ -12,17 +12,15 @@ locals {
   ]
 }
 
-# La misma llave en los dos lados: quien firma y quien verifica. Con los atributos «_wo» el valor viaja al clúster y no
-# queda en el estado; el laboratorio lo comprueba buscándolo ahí.
-resource "kubernetes_secret_v1" "llave_acuses" {
-  for_each = local.con_base
-
+# Quien verifica las tiene todas; cada banco, sólo la suya (bancos.tf). Con los atributos «_wo» el valor viaja al clúster
+# y no queda en el estado; el laboratorio lo comprueba buscándolo ahí.
+resource "kubernetes_secret_v1" "llaves_acuses" {
   metadata {
-    name      = "llave-acuses"
-    namespace = kubernetes_namespace_v1.espacio[each.key].metadata[0].name
+    name      = "llaves-acuses"
+    namespace = local.espacio_acuse
   }
-  data_wo          = { llave = var.llave_acuses }
-  data_wo_revision = var.revision_llave
+  data_wo          = var.llaves_acuses
+  data_wo_revision = var.revision_llaves
 }
 
 # Tres instancias y confirmación síncrona: un «aceptado» ya está escrito en dos nodos. Si no hay una réplica que
@@ -57,9 +55,9 @@ resource "helm_release" "acuse" {
     api         = { puertoNodo = 30080 }
     despachador = { arriendoS = var.arriendo_s }
     baseDatos   = { secreto = "acuse-bd-app" }
-    llaveAcuses = {
-      secreto  = kubernetes_secret_v1.llave_acuses["acuse"].metadata[0].name
-      revision = var.revision_llave
+    llavesAcuses = {
+      secreto  = kubernetes_secret_v1.llaves_acuses.metadata[0].name
+      revision = var.revision_llaves
     }
     rutas = {
       canales = {

@@ -50,7 +50,6 @@ resource "helm_release" "prometheus" {
         "kubernetes-services", "kubernetes-pods-slow",
       ] : trabajo => { enabled = false }
     }
-    configmapReload          = { prometheus = { enabled = false } }
     alertmanager             = { enabled = false }
     kube-state-metrics       = { enabled = false }
     prometheus-node-exporter = { enabled = false }

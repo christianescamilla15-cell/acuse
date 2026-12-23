@@ -2,7 +2,7 @@
 imagen: {etiqueta: ejemplo}
 api: {puertoNodo: 30080}
 baseDatos: {secreto: acuse-bd-app}
-llaveAcuses: {secreto: llave-acuses}
+llavesAcuses: {secreto: llaves-acuses}
 rutas:
   canales:
     banco-norte: {url: "http://banco.banco-norte.svc:8000/v1/liquidaciones", plazo_acuse_s: 10}

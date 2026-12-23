@@ -36,6 +36,8 @@ reporte.xml
 *.sarif
 semgrep.json
 trivy.json
+config.json
+rendido/
 gitleaks.log
 sbom.spdx.json
 .tox/

@@ -18,23 +18,32 @@ variable "version_banco" {
   type        = string
 }
 
-variable "llave_acuses" {
+variable "llaves_acuses" {
   description = <<-EOT
-    Con esta llave firman los bancos sus acuses. Es efímera: Terraform la entrega al clúster y no la guarda ni en el
-    estado ni en el plan. Su dueño es quien la pasa (una bóveda, un secreto del CI), no este repositorio.
+    La llave con la que firma sus acuses cada banco, por nombre. Son efímeras: Terraform las entrega al clúster y no las
+    guarda ni en el estado ni en el plan. Su dueño es quien las pasa (una bóveda, un secreto del CI), no este
+    repositorio.
   EOT
-  type        = string
+  type        = map(string)
   sensitive   = true
   ephemeral   = true
 
   validation {
-    condition     = length(var.llave_acuses) >= 32
-    error_message = "La llave necesita al menos 32 caracteres."
+    condition     = keys(var.llaves_acuses) == keys(var.bancos)
+    error_message = "Hace falta una llave por banco, con el mismo nombre que tiene en «bancos»."
+  }
+  validation {
+    condition     = alltrue([for llave in values(var.llaves_acuses) : length(llave) >= 32])
+    error_message = "Cada llave necesita al menos 32 caracteres."
+  }
+  validation {
+    condition     = length(distinct(values(var.llaves_acuses))) == length(var.llaves_acuses)
+    error_message = "Dos bancos con la misma llave pueden confirmar el uno por el otro."
   }
 }
 
-variable "revision_llave" {
-  description = "Súbela en uno para rotar la llave. Como el valor no se guarda, es la única señal de que cambió."
+variable "revision_llaves" {
+  description = "Súbela en uno para rotar llaves. Como los valores no se guardan, es la única señal de que cambiaron."
   type        = number
   default     = 1
 }

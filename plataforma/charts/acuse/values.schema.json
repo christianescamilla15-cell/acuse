@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["imagen", "api", "despachador", "baseDatos", "llaveAcuses", "rutas"],
+  "required": ["imagen", "api", "despachador", "baseDatos", "llavesAcuses", "rutas"],
   "properties": {
     "imagen": {
       "type": "object",
@@ -26,7 +26,7 @@
       }
     },
     "baseDatos": {"type": "object", "properties": {"secreto": {"type": "string", "minLength": 1}}},
-    "llaveAcuses": {"type": "object", "properties": {"secreto": {"type": "string", "minLength": 1}}},
+    "llavesAcuses": {"type": "object", "properties": {"secreto": {"type": "string", "minLength": 1}}},
     "rutas": {
       "type": "object",
       "required": ["canales", "reglas"],

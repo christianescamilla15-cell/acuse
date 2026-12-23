@@ -23,6 +23,7 @@ spec:
         app.kubernetes.io/component: api
       annotations:
         {{- include "acuse.anotaciones" . | nindent 8 }}
+        acuse/revision-llaves: {{ .Values.llavesAcuses.revision | quote }}
     spec:
       automountServiceAccountToken: false
       # 5 s para que los nodos dejen de mandarle tráfico + 20 s para terminar lo que ya atendía.
@@ -41,10 +42,11 @@ spec:
           command: [python, -m, acuse.servicio, api]
           env:
             {{- include "acuse.entorno" . | nindent 12 }}
-            - name: ACUSE_LLAVE_ACUSES
-              valueFrom: {secretKeyRef: {name: {{ .Values.llaveAcuses.secreto }}, key: {{ .Values.llaveAcuses.llave }}}}
+            - {name: ACUSE_LLAVES_ACUSES, value: /llaves}
           ports: [{name: http, containerPort: 8000}]
-          volumeMounts: [{name: rutas, mountPath: /config, readOnly: true}]
+          volumeMounts:
+            - {name: rutas, mountPath: /config, readOnly: true}
+            - {name: llaves, mountPath: /llaves, readOnly: true}
           startupProbe:
             httpGet: {path: /lista, port: http}
             periodSeconds: 2
@@ -67,6 +69,8 @@ spec:
       volumes:
         - name: rutas
           configMap: {name: acuse-rutas}
+        - name: llaves
+          secret: {secretName: {{ .Values.llavesAcuses.secreto }}}
 ---
 apiVersion: v1
 kind: Service
