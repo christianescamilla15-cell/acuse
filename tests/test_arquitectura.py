@@ -53,6 +53,7 @@ CAPAS: dict[str, str] = {
     "acuse.api.app": "presentacion",
     "acuse.servicio": "raiz",
     "acuse.servicio.ajustes": "dominio",
+    "acuse.servicio.corte": "dominio",
     "acuse.servicio.mensajes": "dominio",
     "acuse.servicio.firma": "dominio",
     "acuse.servicio.tablas": "infraestructura",

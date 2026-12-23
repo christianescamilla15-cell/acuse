@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
@@ -15,7 +16,7 @@ from fastapi import Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
+from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, InternalError, OperationalError, ProgrammingError
 from sqlalchemy.exc import TimeoutError as PoolAgotado
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException
@@ -25,6 +26,7 @@ from acuse.modelo import EstadoEntrega, ahora
 from acuse.ruteo import SinRutaAplicable
 from acuse.servicio import libro
 from acuse.servicio.ajustes import Ajustes
+from acuse.servicio.corte import CircuitoAbierto, Cortacircuitos
 from acuse.servicio.firma import ENCABEZADO, FirmaInvalida, verificar
 from acuse.servicio.medidas import TIPO, Medidas
 from acuse.servicio.mensajes import Acuse, Pedido, RespuestaAcuse
@@ -117,8 +119,20 @@ class Problema(BaseModel):
     detalle: str
 
 
+# Lo que contesta un servidor que se apaga, que todavía no abre o que dejó de ser la primaria.
+NO_ATIENDE = {"57P01", "57P02", "57P03", "25006"}
+
+
+def falta_la_base(exc: Exception) -> bool:
+    """Falso si la base contestó y lo que falló fue esta operación: un candado ocupado o una consulta lenta."""
+    if not isinstance(exc, (OperationalError, InterfaceError, InternalError)):
+        return isinstance(exc, PoolAgotado)
+    estado = getattr(exc.orig, "sqlstate", None)
+    return estado is None or estado[:2] == "08" or estado in NO_ATIENDE
+
+
 def _sesion(peticion: Request) -> Iterator[Session]:
-    with peticion.app.state.fabrica() as ses:
+    with peticion.app.state.sesion() as ses:
         yield ses
 
 
@@ -140,16 +154,30 @@ ERRORES: dict[int | str, dict] = {
 def crear_app(
     fabrica: sessionmaker, ajustes: Ajustes, *,
     reloj: Callable[[], datetime] = ahora, esquema_al_dia: Callable[[], bool] = lambda: True,
+    corte: Cortacircuitos | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Acuse · servicio", version=__version__,
         description="Acepta liquidaciones, las manda a su receptor y no las da por entregadas hasta que él confirma.",
     )
-    app.state.fabrica = fabrica
     medidas = app.state.medidas = Medidas()
+    corte = corte or Cortacircuitos()
+
+    @contextmanager
+    def sesion() -> Iterator[Session]:
+        paso = corte.pasar()
+        try:
+            with fabrica() as ses:
+                yield ses
+        except (DBAPIError, PoolAgotado) as exc:
+            (corte.fallo if falta_la_base(exc) else corte.sirvio)(paso)
+            raise
+        corte.sirvio(paso)
+
+    app.state.sesion = sesion
 
     def leer_pendientes() -> list[libro.Pendiente]:
-        with fabrica() as ses:
+        with sesion() as ses:
             return libro.pendientes(ses, reloj())
 
     medidas.vigilar(ajustes.rutas.canales, leer_pendientes)
@@ -200,8 +228,8 @@ def crear_app(
             raise exc        # eso no se arregla esperando: es un defecto y debe verse como 500
         return _problema(503, "base_no_disponible", "Repite la petición con la misma clave.", **{"Retry-After": "1"})
 
-    app.add_exception_handler(DBAPIError, base_no_disponible)
-    app.add_exception_handler(PoolAgotado, base_no_disponible)
+    for sin_base in (DBAPIError, PoolAgotado, CircuitoAbierto):
+        app.add_exception_handler(sin_base, base_no_disponible)
 
     # -------------------------------------------------------------------------------------------------- operación
 

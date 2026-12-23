@@ -10,6 +10,7 @@ from laboratorio import caos
 from laboratorio.caos import Falla, Laboratorio, NoCumplio, esperar, problemas, resumen
 
 BUENA = {
+    "origen": {"fecha": "2026-12-23", "corrida": ""}, "configuracion": {"por_segundo": 40.0, "segundos": 720},
     "cuentas": {
         "cuadra": True, "carga_sin_contradicciones": True, "bandeja_vacia_en_s": 0.4,
         "carga": {"intentos": 1000, "respuestas": {"202": 990, "ConnectError": 10}, "demora_ms": {"p50": 8.0}},
@@ -30,8 +31,8 @@ BUENA = {
 def test_una_corrida_buena_no_tiene_problemas_y_su_resumen_da_las_cifras():
     assert problemas(BUENA) == []
     texto = resumen(BUENA)
-    for dato in ("**Cuadra**", "$1,520.75", "**3** (MXN $45.00)", "99.000% (meta 99.5 %)", "| 20 | Muere algo |",
-                 "se notó"):
+    for dato in ("40 pagos por segundo durante 12 minutos", "**Cuadra**", "$1,520.75", "**3** (MXN $45.00)",
+                 "99.000% (meta 99.5 %)", "| 20 | Muere algo |", "se notó"):
         assert dato in texto
 
 

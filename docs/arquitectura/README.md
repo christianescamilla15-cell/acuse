@@ -94,7 +94,7 @@ ni el orquestador de la demo:
 
 | Capa | Módulos | Puede importar | Terceros permitidos |
 |---|---|---|---|
-| dominio | `ajustes`, `mensajes`, `firma` | dominio | ninguno (biblioteca estándar) |
+| dominio | `ajustes`, `corte`, `mensajes`, `firma` | dominio | ninguno (biblioteca estándar) |
 | infraestructura | `tablas`, `esquema`, `migraciones` | dominio, infraestructura | SQLAlchemy, Alembic |
 | transacciones | `libro` | dominio, infraestructura | SQLAlchemy |
 | salida | `envio` | dominio | httpx2 |

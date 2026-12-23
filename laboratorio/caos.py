@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -94,8 +95,8 @@ def medir(consulta: str, *, si_no_hay: float = -1) -> float:
 def historia(consulta: str, desde: float, hasta: float, paso: int = 5) -> dict[str, list[list[float]]]:
     """Una serie completa por etiqueta, en segundos desde que arrancó la carga."""
     series = _prometheus("query_range", query=consulta, start=f"{desde:.3f}", end=f"{hasta:.3f}", step=str(paso))
-    return {"·".join(m["metric"].values()) or "total": [[round(t - desde), round(float(v), 3)] for t, v in m["values"]]
-            for m in series}
+    return {"·".join(m["metric"].values()) or "total": [
+        [round(t - desde), round(float(v), 3)] for t, v in m["values"] if math.isfinite(float(v))] for m in series}
 
 
 def suena(alarma: str, canal: str) -> bool:
@@ -194,7 +195,7 @@ class Laboratorio:
     def ahora(self) -> float:
         return round(time.time() - self.arranque, 1)
 
-    def provocar(self, nombre: str, se_esperaba: str, paso: Callable[[], dict], calma_s: float = 15) -> None:
+    def provocar(self, nombre: str, se_esperaba: str, paso: Callable[[], dict], calma_s: float = 30) -> None:
         """Una a la vez: la siguiente no empieza hasta que ésta terminó de repararse y pasó un rato tranquilo."""
         falla = Falla(nombre, se_esperaba, self.ahora())
         self.fallas.append(falla)
@@ -340,13 +341,25 @@ class Laboratorio:
         }
 
     def series(self) -> dict:
-        desde, hasta = self.arranque, time.time()
-        depositados = 'acuse_envios_total{desenlace="depositado"}'
-        return {
-            "edad_s": historia(f"max by (canal) ({MAS_VIEJA})", desde, hasta),
-            "envios_bien_por_s": historia(f"sum by (canal) (rate({depositados}[30s]))", desde, hasta),
-            "alarmas": historia('max by (alertname, canal) (ALERTS{alertstate="firing"})', desde, hasta),
-        }
+        """La edad y, para comparar, tres señales que cualquiera vigilaría en su lugar."""
+        envios = 'sum by (canal) (rate(acuse_envios_total{desenlace%s"depositado"}[30s]))'
+        tardanza = "sum by (canal, le) (rate(acuse_confirmacion_segundos_bucket[1m]))"
+        return {nombre: historia(consulta, self.arranque, time.time()) for nombre, consulta in {
+            "edad_s": f"max by (canal) ({MAS_VIEJA})",
+            "envios_bien_por_s": envios % "=",
+            "envios_mal_por_s": envios % "!=",
+            # Sólo cuenta lo que sí se confirmó: lo atorado no aparece aquí hasta que deja de estarlo.
+            "confirmacion_p99_s": f"histogram_quantile(0.99, {tardanza})",
+            "alarmas": 'max by (alertname, canal) (ALERTS{alertstate="firing"})',
+        }.items()}
+
+
+def origen() -> dict:
+    """De dónde salió esta evidencia, para poder ir a verla."""
+    e = os.environ
+    corrida = "/".join((e["GITHUB_SERVER_URL"], e["GITHUB_REPOSITORY"], "actions/runs", e["GITHUB_RUN_ID"])
+                       ) if "GITHUB_RUN_ID" in e else ""
+    return {"fecha": time.strftime("%Y-%m-%d", time.gmtime()), "corrida": corrida}
 
 
 def _pesos(sumas: dict[str, int]) -> str:
@@ -354,10 +367,13 @@ def _pesos(sumas: dict[str, int]) -> str:
 
 
 def resumen(e: dict) -> str:
-    cuentas, tf, metas = e["cuentas"], e["terraform"], e["objetivos"]
+    cuentas, tf, metas, conf = e["cuentas"], e["terraform"], e["objetivos"], e["configuracion"]
     c, carga = cuentas["cuadre"], cuentas["carga"]
+    de_donde = e["origen"]["fecha"] + (f" ([bitácora]({e['origen']['corrida']}))" if e["origen"]["corrida"] else "")
     lineas = [
         "# Siete fallas con carga encima", "",
+        f"Corrida del {de_donde}: {conf['por_segundo']:g} pagos por segundo durante {conf['segundos'] / 60:g} minutos.",
+        "",
         f"**{'Cuadra' if cuentas['cuadra'] else 'NO CUADRA'}**: {c['aceptados']:,} pagos aceptados y "
         f"{c['abonados']:,} abonados ({_pesos(c['centavos_por_banco_y_moneda'])}).", "",
         f"- Un emisor que se conforma con «me contestó que sí» habría perdido "
@@ -403,7 +419,7 @@ def main() -> int:
     a.add_argument("--pila", default="plataforma/servicios")
     a.add_argument("--salida", type=Path, required=True)
     a.add_argument("--por-segundo", type=float, default=40)
-    a.add_argument("--segundos", type=int, default=720)
+    a.add_argument("--segundos", type=int, default=600)
     o = a.parse_args()
     o.salida.mkdir(parents=True, exist_ok=True)
     lab = Laboratorio(o.pila, o.salida, o.por_segundo, o.segundos)
@@ -426,11 +442,13 @@ def main() -> int:
         lab.provocar(nombre, se_esperaba, paso)
 
     evidencia = {
-        "configuracion": {"por_segundo": o.por_segundo, "segundos": o.segundos},
+        "origen": origen(), "configuracion": {"por_segundo": o.por_segundo, "segundos": o.segundos},
         "cuentas": lab.cerrar(), "terraform": lab.revisar_terraform(), "objetivos": lab.objetivos(),
-        "fallas": [asdict(f) for f in lab.fallas], "series": lab.series(),
+        "fallas": [asdict(f) for f in lab.fallas],
     }
     (o.salida / "evidencia.json").write_text(json.dumps(evidencia, ensure_ascii=False, indent=1), encoding="utf-8")
+    (o.salida / "series.json").write_text(
+        json.dumps(lab.series(), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     texto = resumen(evidencia)
     (o.salida / "resumen.md").write_text(texto, encoding="utf-8")
     print(texto)

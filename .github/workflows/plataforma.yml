@@ -30,7 +30,7 @@ on:
         default: '40'
       segundos:
         description: Cuánto dura la carga
-        default: '720'
+        default: '600'
 
 permissions:
   contents: read
@@ -89,14 +89,14 @@ jobs:
       - name: romperlo siete veces mientras entran pagos, y cuadrar
         env:
           POR_SEGUNDO: ${{ inputs.por_segundo || '40' }}
-          SEGUNDOS: ${{ inputs.segundos || '720' }}
+          SEGUNDOS: ${{ inputs.segundos || '600' }}
         run: python -m laboratorio.caos --salida evidencia --por-segundo "$POR_SEGUNDO" --segundos "$SEGUNDOS"
       - name: el tablero, como quedó
         if: always()
         run: |
           [ -f evidencia/arranque.txt ] || exit 0
           desde="$(cut -d. -f1 evidencia/arranque.txt)000"
-          google-chrome --headless=new --hide-scrollbars --window-size=1600,1020 --virtual-time-budget=20000 \
+          google-chrome --headless=new --hide-scrollbars --window-size=1600,1110 --virtual-time-budget=20000 \
             --screenshot=evidencia/tablero.png \
             "http://localhost:30030/d/acuse?kiosk&theme=light&refresh=&from=${desde}&to=$(date +%s)000"
       - name: resumen

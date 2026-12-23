@@ -78,7 +78,8 @@ async def pedir(cliente: httpx2.AsyncClient, b: Bitacora, clave: str, cuerpo: di
             return r.status_code, r.json(), intentos
         if time.monotonic() > limite:
             return 0, {}, intentos
-        await asyncio.sleep(espera * random.uniform(0.5, 1))
+        pedida = float(r.headers.get("Retry-After", 0)) if r is not None else 0.0
+        await asyncio.sleep(pedida + espera * random.uniform(0.5, 1))
         espera = min(espera * 2, 3)
 
 

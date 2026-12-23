@@ -27,11 +27,12 @@ def conectar(url: str) -> Engine:
     if not url.startswith("postgresql"):
         return create_engine(url)
     return create_engine(
-        url, pool_size=8, max_overflow=4, pool_timeout=3, pool_pre_ping=True, pool_recycle=300,
+        # Con la base sana, una conexión se desocupa en milisegundos: esperar más de un segundo ya es otra cosa.
+        url, pool_size=8, max_overflow=4, pool_timeout=1, pool_pre_ping=True, pool_recycle=300,
         connect_args={
-            "connect_timeout": 3,
+            "connect_timeout": 2,
             # Milisegundos sin que el otro lado confirme lo enviado antes de dar por muerta la conexión.
-            "tcp_user_timeout": 5000,
+            "tcp_user_timeout": 3000,
             "options": "-c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=10000",
             # Si la dirección todavía lleva a la primaria anterior, ya degradada, no se queda pegado a ella.
             "target_session_attrs": "read-write",

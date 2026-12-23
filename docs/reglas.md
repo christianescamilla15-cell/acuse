@@ -179,6 +179,7 @@ importes ya redondeados.
 | S8 | Una configuración imposible no arranca, y dice cuál es el problema | `tests/test_servicio_ajustes.py::test_los_ajustes_salen_del_entorno`, `tests/test_servicio_ajustes.py::test_lo_imposible_no_arranca`, `tests/test_servicio_ajustes.py::test_las_rutas_incompletas_se_rechazan_al_leerlas` |
 | S9 | Un pod no recibe tráfico hasta que la base tiene su esquema; después, una caída de la base no los saca a todos | `tests/test_servicio_api.py::test_el_pod_no_recibe_trafico_hasta_que_la_base_tiene_su_esquema` |
 | S10 | Todo error tiene la misma forma (`error`, `detalle`), también los que decide el marco | `tests/test_servicio_api.py::test_todo_error_tiene_la_misma_forma` |
+| S11 | Si la base acaba de no contestar, a las demás peticiones y a las medidas se les dice en el momento; una sola pregunta si ya volvió | `tests/test_servicio_corte.py::test_tras_una_falla_solo_pasa_una_a_preguntar`, `tests/test_servicio_corte.py::test_un_desenlace_de_antes_no_cuenta`, `tests/test_servicio_corte.py::test_con_la_base_caida_la_api_no_pone_a_esperar_a_nadie`, `tests/test_servicio_corte.py::test_un_candado_o_una_consulta_lenta_no_abren_el_circuito` |
 
 ## 14. Servicio: despachar ([ADR 0008](adr/0008-arriendo-y-reenvio.md))
 
