@@ -21,10 +21,12 @@ BUENA = {
         },
     },
     "terraform": {"sin_diferencias": True, "la_llave_esta": False, "el_nombre_del_secreto_esta": True},
+    "helm": {"sin_diferencias": True, "un_cambio_a_mano_se_nota": True, "terraform_lo_nota": False},
     "objetivos": {"aceptar": {"logrado": 0.99}, "confirmar": {"logrado": 0.985}},
     "fallas": [{
         "nombre": "Muere algo", "se_esperaba": "que vuelva", "segundo": 20.0, "cumplio": True, "con_carga": True,
-        "motivo": "", "medido": {"completa_en_s": 9.1}, "peticiones_mal": 10, "sin_aceptar_s": 0.1}],
+        "motivo": "", "medido": {"completa_en_s": 9.1}, "peticiones_mal": 10, "sin_aceptar_s": 0.1,
+        "tope_sin_aceptar_s": 2}],
 }
 
 
@@ -32,7 +34,8 @@ def test_una_corrida_buena_no_tiene_problemas_y_su_resumen_da_las_cifras():
     assert problemas(BUENA) == []
     texto = resumen(BUENA)
     for dato in ("40 pagos por segundo durante 12 minutos", "**Cuadra**", "$1,520.75", "**3** (MXN $45.00)",
-                 "99.000% (meta 99.5 %)", "| 20 | Muere algo |", "se notó"):
+                 "99.000% (meta 99.5 %)", "| 20 | Muere algo |", "se notó",
+                 "se nota con `kubectl diff` y no con `terraform plan`"):
         assert dato in texto
 
 
@@ -42,8 +45,11 @@ def test_una_corrida_buena_no_tiene_problemas_y_su_resumen_da_las_cifras():
     (("terraform", "sin_diferencias"), False, "diferencias"),
     (("terraform", "la_llave_esta"), True, "la llave quedó"),
     (("terraform", "el_nombre_del_secreto_esta"), False, "ni el nombre"),
+    (("helm", "sin_diferencias"), False, "no es lo que pidió el chart"),
+    (("helm", "un_cambio_a_mano_se_nota"), False, "no nota un cambio"),
     (("fallas", 0, "cumplio"), False, "Muere algo"),
     (("fallas", 0, "con_carga"), False, "ya no había carga"),
+    (("fallas", 0, "sin_aceptar_s"), 2.1, "2.1 s sin aceptar un pago, y el tope son 2"),
 ])
 def test_cualquier_cosa_mal_pone_la_corrida_en_rojo(donde, valor, dice):
     evidencia = copy.deepcopy(BUENA)
@@ -69,7 +75,7 @@ def test_una_falla_que_no_sale_como_se_esperaba_se_anota_y_se_repara_antes_de_se
 
 def test_a_cada_falla_se_le_cuenta_lo_que_vio_el_cliente_mientras_duro():
     lab = Laboratorio("pila", Path("."), 1, 100)
-    lab.fallas = [Falla("a", "", 10.0, duro_s=3), Falla("b", "", 50.0, duro_s=2)]
+    lab.fallas = [Falla("a", "", 10.0, 2, duro_s=3), Falla("b", "", 50.0, 2, duro_s=2)]
     # El último de antes entró en el 9.9 y el siguiente hasta el 14.4: ese rato es de la primera falla, aunque termine
     # después de ella.
     aceptados = [9.8, 9.9, 14.4, 14.5, *(50 + n / 10 for n in range(30))]

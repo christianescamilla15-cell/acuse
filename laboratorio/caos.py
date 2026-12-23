@@ -1,4 +1,4 @@
-"""Romper el servicio de siete maneras mientras entran pagos, y al final cuadrar al centavo.
+"""Romper el servicio de ocho maneras mientras entran pagos, y al final cuadrar al centavo.
 
     python -m laboratorio.caos --pila plataforma/servicios --salida evidencia/
 
@@ -6,8 +6,8 @@ Necesita el clúster arriba y a la mano `docker`, `kubectl`, `terraform` y `helm
 como siempre (`TF_VAR_…`). La carga corre en otro proceso y no se entera de nada: lo que ella anotó es la cuenta del
 cliente.
 
-Cada falla dice qué debía pasar y se comprueba en el momento. Que el servicio «aguante» no es una opinión: o la
-comprobación se cumple, o esta corrida sale en rojo.
+Cada falla dice qué debía pasar y cuánto rato puede quedarse el cliente sin que le acepten un pago. Que el servicio
+«aguante» no es una opinión: o las dos cosas se cumplen, o esta corrida sale en rojo.
 """
 from __future__ import annotations
 
@@ -130,10 +130,36 @@ def base_completa() -> bool:
     return base().get("readyInstances") == 3
 
 
-def sql(consulta: str, espacio: str = ACUSE) -> str:
-    copiar = f"copy ({' '.join(consulta.split())}) to stdout with csv header"
+def psql(orden: str, espacio: str = ACUSE) -> str:
     return kubectl("-n", espacio, "exec", base(espacio)["currentPrimary"], "-c", "postgres", "--",
-                   "psql", "app", "-v", "ON_ERROR_STOP=1", "-qc", copiar)
+                   "psql", "app", "-v", "ON_ERROR_STOP=1", "-qc", orden)
+
+
+def sql(consulta: str, espacio: str = ACUSE) -> str:
+    return psql(f"copy ({' '.join(consulta.split())}) to stdout with csv header", espacio)
+
+
+def columna(consulta: str) -> list[str]:
+    """Lo mismo, cuando es una sola columna sin espacios: sus valores, ya sin el encabezado."""
+    return sql(consulta).split()[1:]
+
+
+def en_el_nodo(nodo: str, *orden: str) -> str:
+    return correr("docker", "exec", nodo, *orden)
+
+
+def contenedores_de(pod: str, espacio: str, nodo: str) -> list[str]:
+    hallados = en_el_nodo(nodo, "crictl", "ps", "-q", "--label", f"io.kubernetes.pod.namespace={espacio}",
+                          "--label", f"io.kubernetes.pod.name={pod}").split()
+    exigir(hallados, f"no encontré los contenedores de {pod} en {nodo}")
+    return hallados
+
+
+def avisarle_a(pod: str, espacio: str = ACUSE) -> Callable[[str], str]:
+    """Para mandarle señales al proceso de un pod desde su nodo: STOP lo congela y CONT lo suelta."""
+    nodo = nodo_de(pod, espacio)
+    dentro = json.loads(en_el_nodo(nodo, "crictl", "inspect", contenedores_de(pod, espacio, nodo)[0]))
+    return lambda senal: en_el_nodo(nodo, "bash", "-c", f"kill -{senal} {int(dentro['info']['pid'])}")
 
 
 def matar(pod: str, espacio: str = ACUSE) -> None:
@@ -143,11 +169,7 @@ def matar(pod: str, espacio: str = ACUSE) -> None:
     alcanza a guardar lo que tenía en memoria. Justo lo que se quiere ver es qué pasa cuando no alcanza.
     """
     nodo = nodo_de(pod, espacio)
-    crictl = ("docker", "exec", nodo, "crictl")
-    contenedores = correr(*crictl, "ps", "-q", "--label", f"io.kubernetes.pod.namespace={espacio}",
-                          "--label", f"io.kubernetes.pod.name={pod}").split()
-    exigir(contenedores, f"no encontré los contenedores de {pod} en {nodo}")
-    correr(*crictl, "stop", "--timeout", "0", *contenedores)
+    en_el_nodo(nodo, "crictl", "stop", "--timeout", "0", *contenedores_de(pod, espacio, nodo))
     kubectl("-n", espacio, "delete", "pod", pod, "--grace-period=0", "--force")
 
 
@@ -159,6 +181,7 @@ class Falla:
     nombre: str
     se_esperaba: str
     segundo: float                          # desde que arrancó la carga
+    tope_sin_aceptar_s: float               # más que esto sin aceptar un pago y la corrida sale en rojo
     duro_s: float = 0.0
     cumplio: bool = False
     con_carga: bool = False
@@ -198,9 +221,10 @@ class Laboratorio:
     def ahora(self) -> float:
         return round(time.time() - self.arranque, 1)
 
-    def provocar(self, nombre: str, se_esperaba: str, paso: Callable[[], dict], calma_s: float = 30) -> None:
+    def provocar(self, nombre: str, se_esperaba: str, paso: Callable[[], dict], tope_sin_aceptar_s: float = 2,
+                 calma_s: float = 30) -> None:
         """Una a la vez: la siguiente no empieza hasta que ésta terminó de repararse y pasó un rato tranquilo."""
-        falla = Falla(nombre, se_esperaba, self.ahora())
+        falla = Falla(nombre, se_esperaba, self.ahora(), tope_sin_aceptar_s)
         self.fallas.append(falla)
         print(f"[{falla.segundo:6.1f} s] {nombre}", flush=True)
         try:
@@ -216,7 +240,7 @@ class Laboratorio:
             self.aplicar(codigos=(0, 1))        # que lo que haya quedado roto no ensucie la siguiente
         time.sleep(calma_s)
 
-    # -------------------------------------------------------------------------------------------------- las siete
+    # --------------------------------------------------------------------------------------------------- las ocho
 
     def muere_una_api(self) -> dict:
         victima = pods(API)[0]["metadata"]["name"]
@@ -224,10 +248,25 @@ class Laboratorio:
         return {"pod": victima, "completa_en_s": esperar("hay 3 réplicas de la API", lambda: listos(API) >= 3, 90)}
 
     def muere_un_despachador(self) -> dict:
+        """Con entregas en la mano. Matarlo sin más casi siempre lo encuentra desocupado, y eso no prueba nada: se le
+        congela hasta que la base diga que tiene algo tomado, y entonces sí."""
         canal = f"acuse/canal={CORTADO}"
         victima = pods(canal)[0]["metadata"]["name"]
+        senal, tomadas = avisarle_a(victima), []
+        for _ in range(60):
+            senal("STOP")
+            tomadas = columna(f"select entrega_id from salidas where arriendo like '{victima}:%'")
+            if tomadas:
+                break
+            senal("CONT")
+            time.sleep(0.1)
+        exigir(tomadas, "en 60 intentos nunca se le encontró con una entrega tomada")
         matar(victima)
-        return {"pod": victima, "completa_en_s": esperar("hay 2 despachadores", lambda: listos(canal) >= 2, 90)}
+        suyas = ", ".join(f"'{entrega}'" for entrega in tomadas)
+        pendientes = f"select entrega_id from salidas where abierta and entrega_id in ({suyas})"
+        confirmadas = esperar("el otro termina lo que éste tenía tomado", lambda: not columna(pendientes), 60)
+        esperar("hay 2 despachadores", lambda: listos(canal) >= 2, 90)
+        return {"pod": victima, "tenia_tomadas": len(tomadas), "confirmadas_en_s": confirmadas}
 
     def muere_un_banco(self) -> dict:
         victimas = [p["metadata"]["name"] for p in pods(BANCO, VECINO)]
@@ -270,15 +309,27 @@ class Laboratorio:
         }
 
     def llega_una_version_que_no_arranca(self) -> dict:
-        """El arriendo no alcanza para el peor caso del lote: el proceso se niega a arrancar en vez de arriesgarse."""
-        codigo, _ = self.aplicar("arriendo_s=5", "espera_despliegue_s=75", codigos=(0, 1))
-        exigir(codigo == 1, "un despliegue que no arranca se dio por bueno")
-        ultimo = json.loads(correr("helm", "-n", ACUSE, "history", "acuse", "-o", "json"))[-1]
-        exigir("Rollback" in ultimo["description"], f"Helm no regresó a la anterior: {ultimo}")
-        sanos = {canal: listos(f"acuse/canal={canal}") for canal in (CORTADO, VECINO)}
-        exigir(min(sanos.values()) >= 2, f"la versión anterior dejó de atender: {sanos}")
+        """El arriendo no alcanza para el peor caso del lote: el proceso se niega a arrancar en vez de arriesgarse.
+
+        Y ya había migrado la base, que es lo primero que hace una versión nueva. Al regresar, la anterior se queda con
+        una base que no conoce, y tiene que poder con ella también en un pod que nazca después.
+        """
+        de_hoy = columna("select version_num from alembic_version")[0]
+        psql("update alembic_version set version_num = 'de-la-version-nueva'")
+        try:
+            codigo, _ = self.aplicar("arriendo_s=5", "espera_despliegue_s=75", codigos=(0, 1))
+            exigir(codigo == 1, "un despliegue que no arranca se dio por bueno")
+            ultimo = json.loads(correr("helm", "-n", ACUSE, "history", "acuse", "-o", "json"))[-1]
+            exigir("Rollback" in ultimo["description"], f"Helm no regresó a la anterior: {ultimo}")
+            sanos = {canal: listos(f"acuse/canal={canal}") for canal in (CORTADO, VECINO)}
+            exigir(min(sanos.values()) >= 2, f"la versión anterior dejó de atender: {sanos}")
+            matar(pods(API)[0]["metadata"]["name"])
+            nace = esperar("otra API de la versión anterior arranca con la base nueva", lambda: listos(API) >= 3, 90)
+        finally:
+            psql(f"update alembic_version set version_num = '{de_hoy}'")
         self.aplicar()
-        return {"terraform_salio_con": codigo, "helm_dijo": ultimo["description"], "despachadores_sanos": sanos}
+        return {"terraform_salio_con": codigo, "helm_dijo": ultimo["description"], "despachadores_sanos": sanos,
+                "pod_nuevo_con_la_base_nueva_en_s": nace}
 
     def se_vacia_un_nodo(self) -> dict:
         """Mantenimiento, no accidente. El nodo de la primaria, porque es el caso difícil."""
@@ -291,7 +342,41 @@ class Laboratorio:
         finally:
             kubectl("uncordon", nodo)
         return {"nodo": nodo, "vacio_en_s": vacio, "era": antes, "es": despues,
-                "completa_en_s": esperar("las tres instancias están sanas", base_completa, 240)}
+                "completa_tras_devolverlo_en_s": esperar("las tres instancias están sanas", base_completa, 240)}
+
+    def kubernetes_deja_de_contestar(self) -> dict:
+        """Se congela su API 40 s, como cuando se actualiza o se reinicia. Ningún pago pasa por ella.
+
+        El riesgo está en la base: una primaria que no alcanza a Kubernetes no sabe si se quedó sola, y para no aceptar
+        escrituras de más se detiene, salvo que las otras instancias le contesten. Deben poder contestarle.
+        """
+        def reinicios() -> int:
+            pod = json.loads(kubectl("-n", ACUSE, "get", "pod", primaria, "-o", "json"))
+            return sum(c["restartCount"] for c in pod["status"]["containerStatuses"])
+
+        def contesta() -> bool:
+            return "ok" in kubectl("get", "--raw", "/readyz", "--request-timeout=3s", espera=5)
+
+        primaria = base()["currentPrimary"]
+        antes = reinicios()
+        api = pods("component=kube-apiserver", "kube-system")[0]["metadata"]["name"]
+        senal = avisarle_a(api, "kube-system")
+        inicio = time.monotonic()
+        senal("STOP")
+        try:
+            try:
+                sigue = contesta()
+            except TROPIEZOS:
+                sigue = False
+            exigir(not sigue, "la API de Kubernetes seguía contestando")
+            time.sleep(max(0.0, 40 - (time.monotonic() - inicio)))
+        finally:
+            senal("CONT")
+        congelada = round(time.monotonic() - inicio, 1)
+        vuelve = esperar("Kubernetes vuelve a contestar", contesta, 90)
+        esperar("las tres instancias están sanas", base_completa, 120)
+        exigir((base()["currentPrimary"], reinicios()) == (primaria, antes), "la primaria se detuvo sin motivo")
+        return {"sin_contestar_s": congelada, "volvio_en_s": vuelve, "la_primaria_sigue_siendo": primaria}
 
     # ----------------------------------------------------------------------------------------------------- cuentas
 
@@ -300,7 +385,7 @@ class Laboratorio:
         assert self.carga is not None
         codigo = self.carga.wait(timeout=self.segundos + 300)
         abiertas = "select count(*) from salidas where abierta"
-        vacia = esperar("la bandeja de salida se vacía", lambda: sql(abiertas).split()[-1] == "0", 300, 2)
+        vacia = esperar("la bandeja de salida se vacía", lambda: columna(abiertas) == ["0"], 300, 2)
         (self.salida / "acuse.csv").write_text(sql(CUENTA_ACUSE), encoding="utf-8")
         for banco in (CORTADO, VECINO):
             (self.salida / f"{banco}.csv").write_text(sql(CUENTA_BANCO, banco), encoding="utf-8")
@@ -337,6 +422,26 @@ class Laboratorio:
             "el_nombre_del_secreto_esta": any("llave-acuses" in t for t in textos),
             "la_llave_esta": any(os.environ["TF_VAR_llave_acuses"] in t for t in textos),
         }
+
+    def revisar_helm(self) -> dict:
+        """Terraform sabe qué chart instaló, no qué objetos hay adentro. Aquí se compara lo que el chart pidió contra lo
+        que corre, y se comprueba que un cambio hecho a mano sí se note."""
+        def diferencias() -> str:
+            pedido = correr("helm", "-n", ACUSE, "get", "manifest", "acuse")
+            r = subprocess.run(["kubectl", "-n", ACUSE, "diff", "--server-side", "--force-conflicts", "-f", "-"],
+                               input=pedido, capture_output=True, text=True, timeout=60)
+            exigir(r.returncode in (0, 1), f"kubectl diff salió con {r.returncode}: {r.stderr[-800:]}")
+            return r.stdout
+
+        al_final = diferencias()
+        kubectl("-n", ACUSE, "scale", "deployment/acuse-api", "--replicas=4")
+        try:
+            con_un_cambio = diferencias()
+            codigo, _ = self.terraform("plan", "-detailed-exitcode", codigos=(0, 2))
+        finally:
+            kubectl("-n", ACUSE, "scale", "deployment/acuse-api", "--replicas=3")
+        return {"sin_diferencias": not al_final, "diferencias": al_final[-1500:],
+                "un_cambio_a_mano_se_nota": "replicas: 4" in con_un_cambio, "terraform_lo_nota": codigo == 2}
 
     def objetivos(self) -> dict:
         """Sobre las cuentas y no sobre los contadores: lo que un pod contó y nadie leyó antes de que muriera se pierde
@@ -377,13 +482,13 @@ def _pesos(sumas: dict[str, int]) -> str:
 
 
 def resumen(e: dict) -> str:
-    cuentas, tf, metas, conf = e["cuentas"], e["terraform"], e["objetivos"], e["configuracion"]
+    cuentas, tf, helm, metas, conf = (e[k] for k in ("cuentas", "terraform", "helm", "objetivos", "configuracion"))
     c, carga = cuentas["cuadre"], cuentas["carga"]
     de_donde = e["origen"]["fecha"] + (f" ([bitácora]({e['origen']['corrida']}))" if e["origen"]["corrida"] else "")
     lineas = [
-        "# Siete fallas con carga encima", "",
-        f"Corrida del {de_donde}: {conf['por_segundo']:g} pagos por segundo durante {conf['segundos'] / 60:g} minutos.",
-        "",
+        f"# {len(e['fallas'])} fallas con carga encima", "",
+        f"Corrida del {de_donde}: {conf['por_segundo']:g} pagos por segundo durante {conf['segundos'] / 60:.0f} "
+        "minutos.", "",
         f"**{'Cuadra' if cuentas['cuadra'] else 'NO CUADRA'}**: {c['aceptados']:,} pagos aceptados y "
         f"{c['abonados']:,} abonados ({_pesos(c['centavos_por_banco_y_moneda'])}).", "",
         f"- Un emisor que se conforma con «me contestó que sí» habría perdido "
@@ -393,10 +498,14 @@ def resumen(e: dict) -> str:
         f"- Tardaron en aceptarse, desde la hora en que tocaba pedirlos (ms): {carga['demora_ms']}.",
         f"- Tardaron en confirmarse (s): {c['demora_s']}.",
         f"- Objetivos, con todo y fallas: aceptar {metas['aceptar']['logrado']:.3%} (meta 99.5 %); confirmar en "
-        f"{c['a_tiempo_s']} s {metas['confirmar']['logrado']:.3%} (meta 99 %). Son metas de un mes; siete fallas en "
-        f"{conf['segundos'] / 60:g} minutos las rompen, y para eso está la alarma de presupuesto.",
+        f"{c['a_tiempo_s']} s {metas['confirmar']['logrado']:.3%} (meta 99 %). Son metas de un mes; "
+        f"{len(e['fallas'])} fallas en {conf['segundos'] / 60:.0f} minutos las rompen, y para eso está la alarma de "
+        "presupuesto.",
         f"- Terraform al final: {'sin diferencias' if tf['sin_diferencias'] else '**CON DIFERENCIAS**'}; la llave "
-        f"{'**ESTÁ**' if tf['la_llave_esta'] else 'no está'} en su estado.", "",
+        f"{'**ESTÁ**' if tf['la_llave_esta'] else 'no está'} en su estado.",
+        f"- El chart al final: {'sin diferencias' if helm['sin_diferencias'] else '**CON DIFERENCIAS**'}. Un cambio a "
+        f"mano adentro {'se nota' if helm['un_cambio_a_mano_se_nota'] else '**NO se nota**'} con `kubectl diff` y "
+        f"{'también' if helm['terraform_lo_nota'] else 'no'} con `terraform plan`.", "",
         "| Segundo | Falla | Qué debía pasar | ¿Pasó? | Peticiones con error | Sin aceptar nada (s) | Medido |",
         "|---:|---|---|---|---:|---:|---|",
     ]
@@ -411,16 +520,20 @@ def resumen(e: dict) -> str:
 
 
 def problemas(e: dict) -> list[str]:
-    cuentas, tf = e["cuentas"], e["terraform"]
+    cuentas, tf, helm = e["cuentas"], e["terraform"], e["helm"]
     return [
         *(f"{f['nombre']}: {f['motivo']}" for f in e["fallas"] if not f["cumplio"]),
         *(f"{f['nombre']}: ya no había carga" for f in e["fallas"] if not f["con_carga"]),
+        *(f"{f['nombre']}: {f['sin_aceptar_s']} s sin aceptar un pago, y el tope son {f['tope_sin_aceptar_s']:g}"
+          for f in e["fallas"] if f["sin_aceptar_s"] > f["tope_sin_aceptar_s"]),
         *(que for esta_mal, que in (
             (not cuentas["cuadra"], "las cuentas no cuadran"),
             (not cuentas["carga_sin_contradicciones"], "el servicio se contradijo ante el cliente"),
             (not tf["sin_diferencias"], "quedaron diferencias entre lo escrito y lo que corre"),
             (tf["la_llave_esta"], "la llave quedó en el estado de Terraform"),
             (not tf["el_nombre_del_secreto_esta"], "la búsqueda de la llave no halla ni el nombre del secreto"),
+            (not helm["sin_diferencias"], "lo que corre no es lo que pidió el chart"),
+            (not helm["un_cambio_a_mano_se_nota"], "la comparación con el chart no nota un cambio hecho a mano"),
         ) if esta_mal),
     ]
 
@@ -430,32 +543,36 @@ def main() -> int:
     a.add_argument("--pila", default="plataforma/servicios")
     a.add_argument("--salida", type=Path, required=True)
     a.add_argument("--por-segundo", type=float, default=40)
-    a.add_argument("--segundos", type=int, default=600)
+    a.add_argument("--segundos", type=int, default=900)
     o = a.parse_args()
     o.salida.mkdir(parents=True, exist_ok=True)
     lab = Laboratorio(o.pila, o.salida, o.por_segundo, o.segundos)
 
     lab.empezar()
     time.sleep(20)
-    for nombre, se_esperaba, paso, *calma_s in (
+    for nombre, se_esperaba, paso, *tope_y_calma in (
         ("Muere una réplica de la API", "Las otras dos siguen aceptando", lab.muere_una_api),
-        ("Muere un despachador", "El otro termina lo que dejó a medias", lab.muere_un_despachador),
+        ("Muere un despachador con entregas en la mano", "El otro las termina", lab.muere_un_despachador),
         ("Muere el banco con pagos en memoria", "Ya había dicho que sí; sin acuse, se le mandan otra vez",
          lab.muere_un_banco),
         # La que sigue se compara contra lo normal, y las medidas de un minuto tardan en olvidar ésta.
-        ("Muere la base primaria", "Otra toma el mando con todo lo aceptado", lab.muere_la_primaria, 90),
+        ("Muere la base primaria", "Otra toma el mando con todo lo aceptado", lab.muere_la_primaria, 45, 90),
         ("Alguien borra a mano una regla de red",
          "Los envíos se ven bien y aun así suena; Terraform dice qué falta y lo repone; el otro banco ni se entera",
          lab.se_corta_el_camino_de_regreso),
-        ("Se despliega una versión que no arranca", "No llega a atender a nadie y Helm regresa a la anterior",
+        ("Se despliega una versión que no arranca",
+         "No llega a atender a nadie y Helm regresa a la anterior, que puede con la base que dejó la nueva",
          lab.llega_una_version_que_no_arranca),
-        ("Se vacía el nodo de la base primaria", "Entrega el mando antes de irse", lab.se_vacia_un_nodo),
+        ("Se vacía el nodo de la base primaria", "Entrega el mando antes de irse", lab.se_vacia_un_nodo, 20),
+        ("Kubernetes deja de contestar", "Los pagos no pasan por él: nada se detiene, tampoco la base",
+         lab.kubernetes_deja_de_contestar),
     ):
-        lab.provocar(nombre, se_esperaba, paso, *calma_s)
+        lab.provocar(nombre, se_esperaba, paso, *tope_y_calma)
 
     evidencia = {
         "origen": origen(), "configuracion": {"por_segundo": o.por_segundo, "segundos": o.segundos},
-        "cuentas": lab.cerrar(), "terraform": lab.revisar_terraform(), "objetivos": lab.objetivos(),
+        "cuentas": lab.cerrar(), "terraform": lab.revisar_terraform(), "helm": lab.revisar_helm(),
+        "objetivos": lab.objetivos(),
         "fallas": [asdict(f) for f in lab.fallas],
     }
     (o.salida / "evidencia.json").write_text(json.dumps(evidencia, ensure_ascii=False, indent=1), encoding="utf-8")

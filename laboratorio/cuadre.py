@@ -128,7 +128,7 @@ def _cifras(cuentas: Cuentas, abonos: dict, confirmados: list[Fila], sin_respues
     demoras = sorted(
         (datetime.fromisoformat(f["acusada_en"]) - datetime.fromisoformat(f["aceptada_en"])).total_seconds()
         for f in cuentas.acuse if f["acusada_en"])
-    # El banco contestó que sí al primer intento y ese intento nunca quedó guardado.
+    # El banco contestó que sí al primer intento y esa copia nunca quedó guardada: sólo alguna posterior.
     salvados = [
         f for f in cuentas.acuse
         if f["primer_desenlace"] == "enviado" and f["entrega"] in abonos

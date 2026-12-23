@@ -30,7 +30,7 @@ on:
         default: '40'
       segundos:
         description: Cuánto dura la carga
-        default: '600'
+        default: '900'
 
 permissions:
   contents: read
@@ -86,10 +86,10 @@ jobs:
         run: |
           terraform -chdir=plataforma/servicios init -lockfile=readonly
           terraform -chdir=plataforma/servicios apply -auto-approve
-      - name: romperlo siete veces mientras entran pagos, y cuadrar
+      - name: romperlo ocho veces mientras entran pagos, y cuadrar
         env:
           POR_SEGUNDO: ${{ inputs.por_segundo || '40' }}
-          SEGUNDOS: ${{ inputs.segundos || '600' }}
+          SEGUNDOS: ${{ inputs.segundos || '900' }}
         run: python -m laboratorio.caos --salida evidencia --por-segundo "$POR_SEGUNDO" --segundos "$SEGUNDOS"
       - name: el tablero, como quedó
         if: always()

@@ -56,7 +56,9 @@ class Recibido(Base):
     referencia: Mapped[str] = mapped_column(String(160))
     centavos: Mapped[int] = mapped_column(BigInteger)
     moneda: Mapped[str] = mapped_column(String(3))
-    primer_intento: Mapped[int] = mapped_column(Integer)      # en qué intento de Acuse quedó guardado por fin
+    # El intento más temprano que quedó guardado, no el que llegó primero a la base: con dos réplicas, la segunda copia
+    # puede guardarse antes que la primera. Si aquí dice más de 1, la primera se perdió de verdad.
+    primer_intento: Mapped[int] = mapped_column(Integer)
     veces: Mapped[int] = mapped_column(Integer)               # cuántas veces llegó; se abonó una
     conflictos: Mapped[int] = mapped_column(Integer)          # cuántas llegó la misma clave con OTRO contenido
     recibida_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -128,6 +130,9 @@ class Banco:
         return nueva.on_conflict_do_update(index_elements=["clave"], set_={
             "veces": Recibido.veces + 1,
             "conflictos": Recibido.conflictos + case((igual, 0), else_=1),
+            "primer_intento": case(
+                (nueva.excluded.primer_intento < Recibido.primer_intento, nueva.excluded.primer_intento),
+                else_=Recibido.primer_intento),
             "falta_avisar": True,           # volvió a llegar: del otro lado no saben que ya lo tengo
             "proximo_aviso": nueva.excluded.proximo_aviso,
         })

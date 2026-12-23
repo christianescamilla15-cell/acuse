@@ -119,6 +119,15 @@ def test_un_emisor_que_se_conforma_con_un_202_pierde_17_en_ese_mismo_recorrido()
     assert len(perdidos) == 17
 
 
+def test_si_una_copia_posterior_se_guarda_antes_la_primera_no_cuenta_como_perdida():
+    """Con dos réplicas pasa: la que recibió el primer intento se tarda más en guardar. No se perdió nada."""
+    with Escena() as escena:
+        for intento in (2, 3, 1):
+            escena.banco.recibir("e1", intento, {"referencia": "LIQ-1", "importe": "1520.75", "moneda": "MXN"})
+            escena.banco.guardar()
+        assert [(r.primer_intento, r.veces, r.conflictos) for r in escena.abonos()] == [(1, 3, 0)]
+
+
 def test_lo_que_el_cuadre_dice_que_salvo_el_acuse_es_lo_que_pierde_quien_no_lo_espera():
     """El laboratorio publica «se habrían perdido N» sin correr al emisor confiado: aquí se comprueba que es cierto."""
     salvados = recorrer(confiado=False).cifras["se_habrian_perdido_sin_acuse"]

@@ -21,6 +21,7 @@ def _revisar(carpeta, monkeypatch) -> int:
     return grafica.main()
 
 
+@pytest.mark.xfail(raises=KeyError, strict=True, reason="la corrida guardada es de antes de la octava falla")
 def test_la_corrida_que_se_presume_salio_bien():
     assert problemas(EVIDENCIA) == [] and len(EVIDENCIA["fallas"]) == 7
     assert EVIDENCIA["origen"]["corrida"].startswith("https://github.com/")
