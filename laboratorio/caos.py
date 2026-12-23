@@ -12,6 +12,8 @@ comprobación se cumple, o esta corrida sale en rojo.
 from __future__ import annotations
 
 import argparse
+import csv
+import itertools
 import json
 import math
 import os
@@ -24,12 +26,13 @@ from pathlib import Path
 
 import httpx2
 
+from laboratorio.carga import BUENAS
+
 ACUSE, CORTADO, VECINO = "acuse", "banco-norte", "banco-sur"
 SERVICIO, PROMETHEUS = "http://localhost:30080", "http://localhost:30090"
 API = "app.kubernetes.io/component=api"
 BANCO = "app.kubernetes.io/name=banco"
 MAS_VIEJA = "acuse_pendiente_mas_antigua_segundos"
-BUENAS = {"200", "202", "422"}
 
 # Lo que Acuse dice, leído de su base con psql: sin pasar por el código que se está comprobando.
 CUENTA_ACUSE = """
@@ -163,7 +166,7 @@ class Falla:
     medido: dict = field(default_factory=dict)
     # Lo que vio el cliente mientras tanto, sacado de su propia bitácora.
     peticiones_mal: int = 0
-    segundos_sin_ninguna_bien: int = 0
+    sin_aceptar_s: float = 0.0              # el mayor rato entre dos pagos aceptados
 
 
 class Laboratorio:
@@ -303,19 +306,24 @@ class Laboratorio:
             (self.salida / f"{banco}.csv").write_text(sql(CUENTA_BANCO, banco), encoding="utf-8")
         cuadre = subprocess.run([sys.executable, "-m", "laboratorio.cuadre", str(self.salida), "--control-negativo"])
         carga = self._leer("carga.json")
-        self._lo_que_vio_el_cliente(carga.pop("segundo_a_segundo"))
+        with (self.salida / "cliente.csv").open(encoding="utf-8", newline="") as f:
+            aceptados = [float(fila["aceptada"]) for fila in csv.DictReader(f) if fila["aceptada"]]
+        self._lo_que_vio_el_cliente(carga.pop("mal_por_segundo"), aceptados)
         return {"cuadra": cuadre.returncode == 0, "carga_sin_contradicciones": codigo == 0,
                 "bandeja_vacia_en_s": vacia, "cuadre": self._leer("cuadre.json"), "carga": carga}
 
     def _leer(self, nombre: str) -> dict:
         return json.loads((self.salida / nombre).read_text(encoding="utf-8"))
 
-    def _lo_que_vio_el_cliente(self, por_segundo: list[list[int]]) -> None:
+    def _lo_que_vio_el_cliente(self, mal_por_segundo: list[list[int]], aceptados: list[float]) -> None:
+        """Cuenta cuándo se ACEPTÓ cada pago, no cuándo se pidió: uno que esperó cuatro segundos parecería uno que
+        entró cuatro segundos antes, y la caída se vería más corta de lo que fue."""
+        ratos = list(itertools.pairwise(sorted(aceptados)))
         for falla in self.fallas:
-            suyos = [(bien, mal) for t, bien, mal in por_segundo
-                     if falla.segundo <= t <= falla.segundo + falla.duro_s and t < self.segundos]
-            falla.peticiones_mal = sum(mal for _, mal in suyos)
-            falla.segundos_sin_ninguna_bien = sum(1 for bien, _ in suyos if not bien)
+            fin = falla.segundo + falla.duro_s
+            falla.peticiones_mal = sum(n for t, n in mal_por_segundo if falla.segundo <= t <= fin)
+            falla.sin_aceptar_s = round(
+                max((b - a for a, b in ratos if b > falla.segundo and a < fin), default=0.0), 1)
 
     def revisar_terraform(self) -> dict:
         """Después de todo: lo que corre es lo que está escrito, y la llave no quedó en ningún archivo de Terraform."""
@@ -350,6 +358,8 @@ class Laboratorio:
             "envios_mal_por_s": envios % "!=",
             # Sólo cuenta lo que sí se confirmó: lo atorado no aparece aquí hasta que deja de estarlo.
             "confirmacion_p99_s": f"histogram_quantile(0.99, {tardanza})",
+            # Uno o cero mientras alguna réplica conteste; sin lecturas, las medidas se quedaron calladas.
+            "libro_legible": "max(acuse_libro_legible)",
             "alarmas": 'max by (alertname, canal) (ALERTS{alertstate="firing"})',
         }.items()}
 
@@ -383,17 +393,18 @@ def resumen(e: dict) -> str:
         f"- Tardaron en aceptarse, desde la hora en que tocaba pedirlos (ms): {carga['demora_ms']}.",
         f"- Tardaron en confirmarse (s): {c['demora_s']}.",
         f"- Objetivos, con todo y fallas: aceptar {metas['aceptar']['logrado']:.3%} (meta 99.5 %); confirmar en "
-        f"{c['a_tiempo_s']} s {metas['confirmar']['logrado']:.3%} (meta 99 %).",
+        f"{c['a_tiempo_s']} s {metas['confirmar']['logrado']:.3%} (meta 99 %). Son metas de un mes; siete fallas en "
+        f"{conf['segundos'] / 60:g} minutos las rompen, y para eso está la alarma de presupuesto.",
         f"- Terraform al final: {'sin diferencias' if tf['sin_diferencias'] else '**CON DIFERENCIAS**'}; la llave "
         f"{'**ESTÁ**' if tf['la_llave_esta'] else 'no está'} en su estado.", "",
-        "| Segundo | Falla | Qué debía pasar | ¿Pasó? | Peticiones con error | Segundos sin aceptar nada | Medido |",
+        "| Segundo | Falla | Qué debía pasar | ¿Pasó? | Peticiones con error | Sin aceptar nada (s) | Medido |",
         "|---:|---|---|---|---:|---:|---|",
     ]
     for f in e["fallas"]:
         medido = ("; ".join(f"{k}: {v}" for k, v in f["medido"].items()) or f["motivo"]).replace("|", "/")
         lineas.append(
             f"| {f['segundo']:.0f} | {f['nombre']} | {f['se_esperaba']} | {'sí' if f['cumplio'] else '**no**'} "
-            f"| {f['peticiones_mal']} | {f['segundos_sin_ninguna_bien']} | {medido} |")
+            f"| {f['peticiones_mal']} | {f['sin_aceptar_s']} | {medido} |")
     notadas = ", ".join(f"{k}: {'se notó' if v else '**NO**'}" for k, v in c["control_negativo"].items())
     lineas += ["", f"El cuadre se prueba a sí mismo alterando una fila de cada manera. {notadas}.", ""]
     return "\n".join(lineas)
@@ -426,12 +437,13 @@ def main() -> int:
 
     lab.empezar()
     time.sleep(20)
-    for nombre, se_esperaba, paso in (
+    for nombre, se_esperaba, paso, *calma_s in (
         ("Muere una réplica de la API", "Las otras dos siguen aceptando", lab.muere_una_api),
         ("Muere un despachador", "El otro termina lo que dejó a medias", lab.muere_un_despachador),
         ("Muere el banco con pagos en memoria", "Ya había dicho que sí; sin acuse, se le mandan otra vez",
          lab.muere_un_banco),
-        ("Muere la base primaria", "Otra toma el mando con todo lo aceptado", lab.muere_la_primaria),
+        # La que sigue se compara contra lo normal, y las medidas de un minuto tardan en olvidar ésta.
+        ("Muere la base primaria", "Otra toma el mando con todo lo aceptado", lab.muere_la_primaria, 90),
         ("Alguien borra a mano una regla de red",
          "Los envíos se ven bien y aun así suena; Terraform dice qué falta y lo repone; el otro banco ni se entera",
          lab.se_corta_el_camino_de_regreso),
@@ -439,7 +451,7 @@ def main() -> int:
          lab.llega_una_version_que_no_arranca),
         ("Se vacía el nodo de la base primaria", "Entrega el mando antes de irse", lab.se_vacia_un_nodo),
     ):
-        lab.provocar(nombre, se_esperaba, paso)
+        lab.provocar(nombre, se_esperaba, paso, *calma_s)
 
     evidencia = {
         "origen": origen(), "configuracion": {"por_segundo": o.por_segundo, "segundos": o.segundos},

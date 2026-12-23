@@ -24,7 +24,7 @@ BUENA = {
     "objetivos": {"aceptar": {"logrado": 0.99}, "confirmar": {"logrado": 0.985}},
     "fallas": [{
         "nombre": "Muere algo", "se_esperaba": "que vuelva", "segundo": 20.0, "cumplio": True, "con_carga": True,
-        "motivo": "", "medido": {"completa_en_s": 9.1}, "peticiones_mal": 10, "segundos_sin_ninguna_bien": 0}],
+        "motivo": "", "medido": {"completa_en_s": 9.1}, "peticiones_mal": 10, "sin_aceptar_s": 0.1}],
 }
 
 
@@ -70,8 +70,11 @@ def test_una_falla_que_no_sale_como_se_esperaba_se_anota_y_se_repara_antes_de_se
 def test_a_cada_falla_se_le_cuenta_lo_que_vio_el_cliente_mientras_duro():
     lab = Laboratorio("pila", Path("."), 1, 100)
     lab.fallas = [Falla("a", "", 10.0, duro_s=3), Falla("b", "", 50.0, duro_s=2)]
-    lab._lo_que_vio_el_cliente([[9, 5, 5], [10, 5, 1], [11, 0, 7], [12, 0, 3], [13, 4, 0], [51, 9, 0], [101, 0, 9]])
-    assert [(f.peticiones_mal, f.segundos_sin_ninguna_bien) for f in lab.fallas] == [(11, 2), (0, 0)]
+    # El último de antes entró en el 9.9 y el siguiente hasta el 14.4: ese rato es de la primera falla, aunque termine
+    # después de ella.
+    aceptados = [9.8, 9.9, 14.4, 14.5, *(50 + n / 10 for n in range(30))]
+    lab._lo_que_vio_el_cliente([[9, 5], [10, 1], [11, 7], [12, 3], [99, 9]], aceptados)
+    assert [(f.peticiones_mal, f.sin_aceptar_s) for f in lab.fallas] == [(11, 4.5), (0, 0.1)]
 
 
 def test_esperar_se_rinde_y_dice_por_que(monkeypatch):

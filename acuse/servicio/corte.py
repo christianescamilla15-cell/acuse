@@ -7,10 +7,13 @@ volvió y a las demás se les contesta en el momento.
 """
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
 from collections.abc import Callable
+
+log = logging.getLogger(__name__)
 
 
 class CircuitoAbierto(Exception):
@@ -22,6 +25,7 @@ class Cortacircuitos:
         self._descanso_s, self._reloj = descanso_s, reloj
         self._candado = threading.Lock()
         self._abierto_hasta: float | None = None            # nulo: cerrado, pasan todas
+        self._abierto_desde = 0.0
         self._ultimo_exito = self._ultima_falla = -math.inf
 
     def pasar(self) -> float:
@@ -40,14 +44,23 @@ class Cortacircuitos:
 
     def sirvio(self, paso: float) -> None:
         with self._candado:
-            if paso >= self._ultima_falla:
-                self._ultimo_exito, self._abierto_hasta = self._reloj(), None
+            if paso < self._ultima_falla:
+                return
+            self._ultimo_exito = self._reloj()
+            if self._abierto_hasta is not None:
+                self._abierto_hasta = None
+                log.warning("la base volvió después de %.1f s", self._ultimo_exito - self._abierto_desde)
 
     def fallo(self, paso: float) -> None:
         with self._candado:
-            if paso >= self._ultimo_exito:
-                self._ultima_falla = self._reloj()
-                self._abierto_hasta = self._ultima_falla + self._descanso_s
+            if paso < self._ultimo_exito:
+                return
+            self._ultima_falla = self._reloj()
+            if self._abierto_hasta is None:
+                self._abierto_desde = self._ultima_falla
+                log.warning("la base no contesta: se responde 503 sin preguntarle, salvo una petición cada %g s",
+                            self._descanso_s)
+            self._abierto_hasta = self._ultima_falla + self._descanso_s
 
 
 __all__ = ["CircuitoAbierto", "Cortacircuitos"]

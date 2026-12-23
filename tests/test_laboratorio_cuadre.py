@@ -85,5 +85,5 @@ def test_el_resumen_de_la_carga_no_esconde_los_errores():
                  aceptados=[{"entrega": "a", "intentos": 2}, {"entrega": "", "intentos": 9}], demoras_ms=[5, 7, 4100])
     r = resumen(b, 40, 2)
     assert (r["aceptados"], r["sin_respuesta"], r["repetidos_por_el_cliente"]) == (1, 1, 2)
-    assert r["segundo_a_segundo"] == [[0, 1, 1], [1, 1, 1]]
+    assert r["mal_por_segundo"] == [(0, 1), (1, 1)]
     assert percentil([5, 7, 4100], 0.99) == 4100 and percentil([], 0.5) == 0

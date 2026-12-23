@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx2
 
+BUENAS = {"200", "202", "422"}
 PACIENCIA_S = 120            # cuánto insiste un cliente con el mismo pago antes de darse por vencido
 COLUMNAS = ["clave", "referencia", "centavos", "moneda", "destino", "entrega", "programada", "aceptada", "intentos"]
 
@@ -124,10 +125,6 @@ def percentil(valores: list[float], p: float) -> float:
 
 
 def resumen(b: Bitacora, por_segundo: float, segundos: int) -> dict:
-    buenas = {"200", "202", "422"}
-    por_instante: dict[int, Counter] = {}
-    for t, _, respuesta in b.intentos:
-        por_instante.setdefault(int(t), Counter())["bien" if respuesta in buenas else "mal"] += 1
     return {
         "pedidos_por_segundo": por_segundo, "segundos": segundos,
         "aceptados": sum(1 for a in b.aceptados if a["entrega"]),
@@ -137,8 +134,7 @@ def resumen(b: Bitacora, por_segundo: float, segundos: int) -> dict:
         "repetidos_por_el_cliente": sum(1 for a in b.aceptados if a["intentos"] > 1),
         "demora_ms": {f"p{int(p * 100)}": percentil(b.demoras_ms, p) for p in (0.5, 0.95, 0.99)},
         "raros": b.raros[:20], "cuantos_raros": len(b.raros),
-        "segundo_a_segundo": [
-            [t, por_instante[t]["bien"], por_instante[t]["mal"]] for t in sorted(por_instante)],
+        "mal_por_segundo": sorted(Counter(int(t) for t, _, r in b.intentos if r not in BUENAS).items()),
     }
 
 
@@ -170,7 +166,7 @@ def main() -> int:
         escritor.writerows(sorted(b.aceptados, key=lambda fila: fila["clave"]))
     r = resumen(b, o.por_segundo, o.segundos)
     (o.salida / "carga.json").write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(json.dumps({k: v for k, v in r.items() if k != "segundo_a_segundo"}, ensure_ascii=False, indent=1))
+    print(json.dumps({k: v for k, v in r.items() if k != "mal_por_segundo"}, ensure_ascii=False, indent=1))
     return 1 if b.raros else 0
 
 

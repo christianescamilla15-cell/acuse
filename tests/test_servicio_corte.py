@@ -42,6 +42,17 @@ def test_tras_una_falla_solo_pasa_una_a_preguntar(reloj):
     assert [corte.pasar() for _ in range(3)] == [reloj.ahora] * 3
 
 
+def test_se_avisa_una_vez_al_abrir_y_otra_al_volver(reloj, caplog):
+    corte = Cortacircuitos(0.5, reloj)
+    for _ in range(4):
+        corte.fallo(corte.pasar())
+        reloj.ahora += 0.5
+    for _ in range(3):
+        corte.sirvio(corte.pasar())
+    assert [r.getMessage().split(":")[0] for r in caplog.records] == [
+        "la base no contesta", "la base volvió después de 2.0 s"]
+
+
 def test_un_desenlace_de_antes_no_cuenta(reloj):
     corte = Cortacircuitos(0.5, reloj)
     colgada = corte.pasar()                     # se queda esperando a la primaria que se murió
