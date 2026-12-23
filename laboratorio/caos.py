@@ -17,11 +17,11 @@ import os
 import subprocess
 import sys
 import time
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+import httpx2
 
 ACUSE, CORTADO, VECINO = "acuse", "banco-norte", "banco-sur"
 SERVICIO, PROMETHEUS = "http://localhost:30080", "http://localhost:30090"
@@ -46,6 +46,9 @@ select clave, referencia, centavos, moneda, primer_intento, veces, conflictos fr
 
 class NoCumplio(Exception):
     """Lo que debía pasar no pasó."""
+
+
+TROPIEZOS = (NoCumplio, OSError, ValueError, subprocess.TimeoutExpired, httpx2.HTTPError)
 
 
 def exigir(condicion: object, que: str) -> None:
@@ -73,16 +76,15 @@ def esperar(que: str, condicion: Callable[[], object], segundos: float, cada: fl
         try:
             if condicion():
                 return round(time.monotonic() - inicio, 1)
-        except (NoCumplio, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        except TROPIEZOS as exc:
             ultimo = exc
         time.sleep(cada)
     raise NoCumplio(f"en {segundos:.0f} s no pasó: {que}" + (f" ({ultimo})" if ultimo else ""))
 
 
 def _prometheus(ruta: str, **pregunta: str) -> list[dict]:
-    direccion = f"{PROMETHEUS}/api/v1/{ruta}?{urllib.parse.urlencode(pregunta)}"
-    with urllib.request.urlopen(direccion, timeout=15) as r:
-        return json.load(r)["data"]["result"]
+    r = httpx2.get(f"{PROMETHEUS}/api/v1/{ruta}", params=pregunta, timeout=15)
+    return r.raise_for_status().json()["data"]["result"]
 
 
 def medir(consulta: str, *, si_no_hay: float = -1) -> float:
@@ -200,7 +202,7 @@ class Laboratorio:
         try:
             falla.medido = paso()
             falla.cumplio = True
-        except (NoCumplio, subprocess.TimeoutExpired, OSError, LookupError, ValueError) as exc:
+        except (*TROPIEZOS, LookupError) as exc:
             falla.motivo = f"{type(exc).__name__}: {exc}"
         falla.duro_s = round(self.ahora() - falla.segundo, 1)
         # Una falla provocada cuando ya no entraban pagos no prueba nada.

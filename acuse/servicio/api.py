@@ -298,7 +298,7 @@ def crear_app(
             try:
                 lista_una_vez["si"] = esquema_al_dia()
             except DBAPIError:
-                pass
+                pass        # sin base todavía no está lista; la sonda vuelve a preguntar
         si = lista_una_vez["si"]
         return JSONResponse({"lista": si}, 200 if si else 503)
 
