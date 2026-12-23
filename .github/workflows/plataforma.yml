@@ -111,12 +111,12 @@ jobs:
           kubectl get pods,events -A -o wide > evidencia/bitacoras/estado.txt 2>&1 || true
           for espacio in acuse banco-norte banco-sur operador-bd observatorio; do
             for pod in $(kubectl -n "$espacio" get pods -o name); do
-              kubectl -n "$espacio" logs "$pod" --all-containers --tail=300 \
+              kubectl -n "$espacio" logs "$pod" --all-containers --tail=2000 \
                 > "evidencia/bitacoras/${espacio}-${pod#pod/}.log" 2>&1 || true
               kubectl -n "$espacio" describe "$pod" >> "evidencia/bitacoras/${espacio}-${pod#pod/}.log" 2>&1 || true
               # Por qué se detuvo la vez anterior: sin esto, un contenedor que revivió ya no cuenta qué lo mató.
               anterior="evidencia/bitacoras/${espacio}-${pod#pod/}-anterior.log"
-              kubectl -n "$espacio" logs "$pod" --all-containers --previous --tail=300 > "$anterior" 2>/dev/null \
+              kubectl -n "$espacio" logs "$pod" --all-containers --previous --tail=2000 > "$anterior" 2>/dev/null \
                 || rm -f "$anterior"
             done
           done

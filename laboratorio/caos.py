@@ -346,11 +346,12 @@ class Laboratorio:
         nodo, inicio = nodo_de(antes), time.monotonic()
         try:
             kubectl("drain", nodo, "--ignore-daemonsets", "--delete-emptydir-data", "--timeout=180s")
-            vacio, despues = round(time.monotonic() - inicio, 1), base()["currentPrimary"]
-            exigir(despues != antes, "la primaria seguía en el nodo que se vació")
+            vacio = round(time.monotonic() - inicio, 1)
+            # El nodo puede quedar vacío medio segundo antes de que la otra instancia se anuncie como primaria.
+            esperar("la primaria está en otro nodo", lambda: base()["currentPrimary"] != antes, 60, 0.5)
         finally:
             kubectl("uncordon", nodo)
-        return {"nodo": nodo, "vacio_en_s": vacio, "era": antes, "es": despues,
+        return {"nodo": nodo, "vacio_en_s": vacio, "era": antes, "es": base()["currentPrimary"],
                 "completa_tras_devolverlo_en_s": esperar("las tres instancias están sanas", base_completa, 240)}
 
     def kubernetes_deja_de_contestar(self) -> dict:

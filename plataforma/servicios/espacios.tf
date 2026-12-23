@@ -197,7 +197,7 @@ resource "kubernetes_network_policy_v1" "crear_base" {
 
 # Cada base: la usan los suyos, el operador la vigila, y entre ellas se copian (5432) y se preguntan si siguen ahí
 # (8000). Sin lo segundo, una primaria que deja de ver a Kubernetes no sabe si se quedó sola, y se detiene por si acaso:
-# así lo descubrió el laboratorio.
+# así pasó en el laboratorio antes de abrir ese puerto.
 resource "kubernetes_network_policy_v1" "base" {
   for_each = local.con_base
 

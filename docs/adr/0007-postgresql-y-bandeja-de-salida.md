@@ -40,9 +40,9 @@ sistemas. Entre una y otra cabe una muerte, y lo que queda es un pago aceptado q
   vaciar un nodo, la primaria entrega su turno y no hay espera.
 - Ese turno tiene otra cara: una primaria que no alcanza a Kubernetes no sabe si ya eligieron a otra, y a los 10 segundos
   se detiene, salvo que las demás instancias le contesten que siguen con ella. Necesitan poder hablarse por el puerto
-  8000, y nuestra propia red cerrada no las dejaba. Lo encontró el laboratorio al congelar la API de Kubernetes
-  40 segundos: [31 segundos sin aceptar un pago](https://github.com/christianescamilla15-cell/acuse/actions/runs/51336962590)
-  por una falla que no era de la base.
+  8000, y nuestra propia red cerrada no las dejaba. El laboratorio lo comprobó congelando la API de Kubernetes 40 segundos:
+  [31 segundos sin aceptar un pago](https://github.com/christianescamilla15-cell/acuse/actions/runs/51336962590) por una
+  falla que no era de la base. Con ese puerto abierto entre ellas, la misma falla ya no detiene nada.
 - Las filas cerradas se quedan en `salidas`. No estorban para buscar trabajo (no están en el índice), pero ocupan disco:
   falta una purga con fecha, y no existe todavía.
 - La carrera entre peticiones iguales, dos despachadores y acuses simultáneos sólo se ve con el motor de verdad:

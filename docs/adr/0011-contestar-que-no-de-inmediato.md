@@ -43,11 +43,15 @@ sola petición a probar; si le contestan, pasan todas.
 El segundo renglón casi no cambió, y no tenía por qué: lo pone el relevo de la base, y 15 de esos segundos son el turno de
 la primaria anterior ([ADR 0007](0007-postgresql-y-bandeja-de-salida.md)). Lo que cambió es que mientras tanto el cliente
 recibe una respuesta con la que puede hacer algo. La edad de lo pendiente sigue sin poderse saber, pero ahora está dicho:
-las cuatro lecturas de ese rato traen `acuse_libro_legible` en cero ([series](../evidencia/series.json)), y si dura, suena
-su alarma.
+las lecturas de ese rato traen `acuse_libro_legible` en cero ([series](../evidencia/series.json)), y si dura, suena su
+alarma.
 
 ## Consecuencias
 - Hay más respuestas de error que antes, y es lo correcto: no hacen esperar a nadie y dicen qué hacer. El objetivo de
   aceptar se cuenta por petición, así que en ese rato se ve peor.
 - Los primeros uno o dos segundos siguen siendo lentos: alguien tiene que notar que la base no está.
+- **También los primeros después de que vuelve**: todos repiten a la vez. Hubo corridas sin una sola petición colgada y otra
+  con [11 de 42,292](https://github.com/christianescamilla15-cell/acuse/actions/runs/51349614317) que tardaron más de los 4 s
+  que espera el cliente; su pago sí quedó, y la repetición lo encontró. Lo que sigue es un tope de peticiones en curso por
+  réplica, y no existe todavía.
 - Cada réplica lo averigua por su cuenta. No se avisan entre ellas.
