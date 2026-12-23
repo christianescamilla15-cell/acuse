@@ -41,7 +41,8 @@ def test_el_contrato_del_servicio_es_el_que_publica_y_no_publica_lo_de_operarlo(
     versionado = json.loads(CONTRATO_SERVICIO.read_text(encoding="utf-8"))
     assert versionado == servicio.openapi(), "corre `python3 herramientas/exportar_openapi.py` y revisa el diff"
     assert set(versionado["paths"]) == {
-        "/v1/trabajos", "/v1/acuses", "/v1/entregas/{entrega}", "/v1/entregas/{entrega}/reintento"}
+        "/v1/trabajos", "/v1/acuses", "/v1/entregas/{entrega}", "/v1/entregas/{entrega}/reintento",
+        "/v1/entregas/{entrega}/cierre"}
 
 
 def test_el_contrato_cubre_todas_las_rutas_publicas():

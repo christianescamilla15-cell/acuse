@@ -5,16 +5,16 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.exc import InternalError, OperationalError, ProgrammingError
+from sqlalchemy.exc import DataError, IntegrityError, InternalError, OperationalError, ProgrammingError
 from sqlalchemy.exc import TimeoutError as PoolAgotado
 
 from acuse.cifras import hash_fila, normalizar_importe
 from acuse.servicio.api import crear_app
 from acuse.servicio.firma import TOLERANCIA_S, FirmaInvalida, firmar, verificar
-from acuse.servicio.mensajes import RespuestaAcuse
+from acuse.servicio.mensajes import Desenlace, RespuestaAcuse
 from laboratorio.banco import huella
 
-from apoyo_servicio import LLAVE, Escena, ajustes, pedido
+from apoyo_servicio import LLAVE, LLAVES, Escena, ajustes, mandar, pedido
 
 TRABAJO = {"referencia": "LIQ-0001", "importe": "1520.75", "moneda": "MXN", "atributos": {"destino": "NORTE"}}
 
@@ -29,8 +29,8 @@ def pedir(escena, cuerpo=None, clave="clave-0001"):
     return escena.api.post("/v1/trabajos", json={**TRABAJO, **(cuerpo or {})}, headers={"Idempotency-Key": clave})
 
 
-def acusar(escena, entrega, *, llave=LLAVE, suma=pedido().huella, atraso_s=0.0):
-    cuerpo = json.dumps({"receptor": "banco-norte", "acuses": [{"entrega": entrega, "huella": suma}]}).encode()
+def acusar(escena, entrega, *, receptor="banco-norte", llave=LLAVE, suma=pedido().huella, atraso_s=0.0):
+    cuerpo = json.dumps({"receptor": receptor, "acuses": [{"entrega": entrega, "huella": suma}]}).encode()
     firma = firmar(llave, cuerpo, escena.reloj().timestamp() - atraso_s)
     return escena.api.post("/v1/acuses", content=cuerpo,
                            headers={"Acuse-Firma": firma, "Content-Type": "application/json"})
@@ -60,11 +60,22 @@ def test_un_destino_que_no_existe_se_dice_en_la_cara(escena):
 
 @pytest.mark.parametrize("cambio", [
     {"importe": 1520.75}, {"importe": "1520.7"}, {"importe": "1520.755"}, {"importe": "1,520.75"}, {"importe": "0.00"},
-    {"importe": "-1.00"}, {"moneda": "mxn"}, {"referencia": "  "}, {"de_mas": 1},
+    {"importe": "-1.00"}, {"moneda": "mxn"}, {"referencia": "  "}, {"referencia": " LIQ-1"}, {"de_mas": 1},
 ])
-def test_el_servicio_no_redondea_ni_adivina(escena, cambio):
+def test_el_servicio_no_redondea_ni_recorta_ni_adivina(escena, cambio):
     r = pedir(escena, cambio)
     assert (r.status_code, r.json()["error"]) == (422, "peticion_invalida")
+
+
+@pytest.mark.parametrize("texto", ["LIQ\x00-1", "\x00", "LIQ\n1", "LIQ-1\x7f", "\ud800"])
+def test_lo_que_la_base_no_puede_guardar_se_rechaza_al_entrar(escena, texto):
+    """Un NUL no cabe en PostgreSQL. Aceptarlo aquí sería contestar «repítelo» a algo que nunca va a pasar."""
+    for cambio in ({"referencia": texto}, {"atributos": {"destino": texto}}, {"atributos": {texto: "NORTE"}}):
+        # Con los acentos escapados viaja hasta un carácter partido a la mitad, que en UTF-8 no existe.
+        cuerpo = json.dumps({**TRABAJO, **cambio}).encode()
+        r = escena.api.post("/v1/trabajos", content=cuerpo, headers={
+            "Idempotency-Key": "clave-0001", "Content-Type": "application/json"})
+        assert (r.status_code, r.json()["error"]) == (422, "peticion_invalida")
 
 
 def test_todo_error_tiene_la_misma_forma(escena):
@@ -93,11 +104,12 @@ def test_sin_base_se_contesta_503_y_que_se_repita_con_la_misma_clave(escena, mon
     assert (r.status_code, r.json()["error"], r.headers["retry-after"]) == (503, "base_no_disponible", "1")
 
 
-def test_un_defecto_no_se_disfraza_de_caida(escena, monkeypatch):
+@pytest.mark.parametrize("defecto", [ProgrammingError, IntegrityError, DataError])
+def test_un_defecto_no_se_disfraza_de_caida(escena, monkeypatch, defecto):
     def fallar(*_a, **_k):
-        raise ProgrammingError("select nada", {}, RuntimeError("no existe la columna"))
+        raise defecto("select nada", {}, RuntimeError("esto no se arregla esperando"))
     monkeypatch.setattr("acuse.servicio.libro.aceptar", fallar)
-    with pytest.raises(ProgrammingError):
+    with pytest.raises(defecto):
         pedir(escena)
 
 
@@ -106,12 +118,24 @@ def test_un_defecto_no_se_disfraza_de_caida(escena, monkeypatch):
 
 def test_solo_quien_tiene_la_llave_puede_acusar(escena):
     entrega = pedir(escena).json()["entrega"]
-    assert acusar(escena, entrega, llave=b"otra-llave-de-prueba-de-mas-de-32-b").status_code == 401
+    assert acusar(escena, entrega, llave=b"una-llave-que-nadie-dio-de-32-bytes").status_code == 401
     assert acusar(escena, entrega, atraso_s=TOLERANCIA_S + 5).status_code == 401, "una petición vieja no se repite"
     lote = {"receptor": "x", "acuses": [{"entrega": entrega, "huella": "0" * 64}]}
     sin_firma = escena.api.post("/v1/acuses", json=lote)
     assert (sin_firma.status_code, sin_firma.json()["error"]) == (401, "firma_invalida")
     assert acusar(escena, entrega).json() == [{"entrega": entrega, "respuesta": RespuestaAcuse.AUN_NO_ENVIADA.value}]
+
+
+def test_un_banco_no_puede_hacerse_pasar_por_otro_ni_confirmar_lo_ajeno(escena):
+    entrega = pedir(escena).json()["entrega"]                            # va para banco-norte
+    mandar(escena.fabrica, escena.reloj)
+    del_sur = {"llave": LLAVES["banco-sur"]}
+    assert acusar(escena, entrega, receptor="banco-norte", **del_sur).status_code == 401, "dice ser quien no es"
+    assert acusar(escena, entrega, receptor="banco-este", **del_sur).status_code == 401, "nadie lo conoce"
+    ajeno = acusar(escena, entrega, receptor="banco-sur", **del_sur)
+    assert ajeno.json() == [{"entrega": entrega, "respuesta": RespuestaAcuse.DESCONOCIDA.value}]
+    assert escena.api.get(f"/v1/entregas/{entrega}").json()["entregado"] is False
+    assert acusar(escena, entrega).json() == [{"entrega": entrega, "respuesta": RespuestaAcuse.ACUSADA.value}]
 
 
 def test_la_firma_cubre_el_cuerpo_y_la_hora():
@@ -143,8 +167,27 @@ def test_una_entrega_se_explica_sola(escena):
     r = escena.api.get(f"/v1/entregas/{entrega}").json()
     assert (r["importe"], r["estado"], r["entregado"], r["apartada"]) == ("1520.75", "PENDIENTE", False, False)
     assert [e["tipo"] for e in r["historia"]] == ["aceptado"]
-    assert escena.api.get("/v1/entregas/no-existe").status_code == 404
-    assert escena.api.post(f"/v1/entregas/{entrega}/reintento", json={"actor": "ana"}).status_code == 409
+    assert escena.api.get(f"/v1/entregas/{'0' * 32}").status_code == 404
+    assert escena.api.get("/v1/entregas/no%00es%20un%20id").status_code == 422
+    for decision in ("reintento", "cierre"):
+        r = escena.api.post(f"/v1/entregas/{entrega}/{decision}", json={"actor": "ana"} | (
+            {"motivo": "prisa"} if decision == "cierre" else {}))
+        assert (r.status_code, r.json()["error"]) == (409, "no_apartada"), "todavía se está intentando"
+
+
+def test_lo_apartado_lo_reabre_o_lo_cierra_una_persona_y_queda_escrito(escena):
+    entrega = pedir(escena).json()["entrega"]
+    ver, reabrir, cerrar = (f"/v1/entregas/{entrega}{x}" for x in ("", "/reintento", "/cierre"))
+    mandar(escena.fabrica, escena.reloj, Desenlace.RECHAZO)
+    assert escena.api.get(ver).json()["apartada"] is True
+    assert escena.api.post(reabrir, json={"actor": "ana"}).status_code == 202
+    mandar(escena.fabrica, escena.reloj, Desenlace.RECHAZO)
+    assert escena.api.post(cerrar, json={"actor": "ana"}).status_code == 422, "sin motivo no se cierra"
+    assert escena.api.post(cerrar, json={"actor": "ana", "motivo": "la cuenta ya no existe"}).status_code == 200
+    r = escena.api.get(ver).json()
+    assert (r["estado"], r["entregado"], r["apartada"]) == ("FALLIDO", False, False)
+    assert [(e["tipo"], e["actor"]) for e in r["historia"]][-1] == ("cerrado", "ana")
+    assert 'acuse_pendientes{canal="banco-norte"} 0.0' in escena.api.get("/metrics").text
 
 
 def test_el_pod_no_recibe_trafico_hasta_que_la_base_tiene_su_esquema(escena):

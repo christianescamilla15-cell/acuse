@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from datetime import timedelta
 
 import pytest
@@ -19,8 +21,8 @@ from sqlalchemy.orm import sessionmaker
 from acuse.modelo import EstadoEntrega, ahora
 from acuse.persistencia import Base, EntregaORM, EventoORM
 from acuse.servicio import esquema, libro
-from acuse.servicio.__main__ import conectar
 from acuse.servicio.ajustes import url_de_sqlalchemy
+from acuse.servicio.base import conectar
 from acuse.servicio.mensajes import Acuse, Desenlace, RespuestaAcuse, Resultado
 from acuse.servicio.tablas import SalidaORM
 
@@ -55,6 +57,62 @@ def test_las_migraciones_dejan_el_mismo_esquema_que_el_codigo(engine):
     with engine.connect() as conexion:
         contexto = MigrationContext.configure(conexion, opts={"compare_type": True})
         assert compare_metadata(contexto, Base.metadata) == []
+
+
+def test_la_version_anterior_trabaja_sobre_la_base_de_una_mas_nueva(engine, fabrica):
+    """Regresar de versión es esto: la base ya tiene una columna que este código no conoce, y todo tiene que seguir."""
+    with engine.begin() as conexion:
+        conexion.execute(text("ALTER TABLE salidas ADD COLUMN prioridad integer"))
+        conexion.execute(text("UPDATE alembic_version SET version_num = '9999'"))
+    try:
+        esquema.migrar(engine, paciencia_s=1)
+        assert esquema.al_dia(engine) and esquema.actual(engine) == "9999"
+        with fabrica() as ses:
+            entrega = libro.aceptar(ses, pedido(), RUTAS, ahora()).entrega_id
+            assert libro.consultar(ses, entrega) is not None
+    finally:
+        with engine.begin() as conexion:
+            conexion.execute(text("ALTER TABLE salidas DROP COLUMN prioridad"))
+            conexion.execute(text("UPDATE alembic_version SET version_num = :v"), {"v": esquema.esperado()})
+
+
+def test_toda_espera_tiene_tope_menos_la_consulta_de_una_migracion(engine):
+    with engine.connect() as conexion:
+        puestos = conexion.connection.driver_connection.info.get_parameters()
+        assert puestos | {"keepalives_idle": "5", "tcp_user_timeout": "3000", "connect_timeout": "2"} == puestos
+        assert [conexion.scalar(text(f"SHOW {t}")) for t in ("statement_timeout", "lock_timeout")] == ["5s", "3s"]
+    para_migrar = conectar(url_de_sqlalchemy(os.environ["ACUSE_PRUEBAS_PG"]), consulta_ms=0)
+    with para_migrar.connect() as conexion:
+        assert [conexion.scalar(text(f"SHOW {t}")) for t in ("statement_timeout", "lock_timeout")] == ["0", "3s"]
+    para_migrar.dispose()
+
+
+@contextmanager
+def _exigiendo_una_replica_que_no_existe(engine):
+    """Como cuando la primaria se queda sola: todo COMMIT que haya escrito algo espera."""
+    def poner(valor: str) -> None:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conexion:
+            conexion.execute(text(f"ALTER SYSTEM SET synchronous_standby_names = '{valor}'"))
+            conexion.execute(text("SELECT pg_reload_conf()"))
+        time.sleep(0.5)             # cada proceso del servidor lo relee por su cuenta
+    poner("ninguna")
+    try:
+        yield
+    finally:
+        poner("")
+
+
+def test_ni_la_primera_vez_ni_al_repetir_se_oye_un_si_sin_otra_instancia_que_lo_tenga(engine, fabrica):
+    def pedir(n: int):
+        with fabrica() as ses:
+            return libro.aceptar(ses, pedido(n), RUTAS, ahora())
+    pedir(1)
+    with ThreadPoolExecutor(2) as hilos:
+        with _exigiendo_una_replica_que_no_existe(engine):
+            repetida, nueva = hilos.submit(pedir, 1), hilos.submit(pedir, 2)
+            terminadas, _ = wait([repetida, nueva], timeout=2)
+        assert terminadas == set(), "contestó sin que nadie más lo tuviera"
+        assert (repetida.result(timeout=10).nueva, nueva.result(timeout=10).nueva) == (False, True)
 
 
 def test_el_indice_de_pendientes_solo_guarda_lo_abierto(engine):

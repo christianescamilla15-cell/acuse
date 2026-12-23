@@ -6,7 +6,7 @@ cualquier punto, lo que quedó escrito basta para que otro proceso continúe:
     aceptar   entrega + salida, juntas. Si no hay commit, el cliente no recibió un «aceptado».
     tomar     la salida se aparta por un rato (arriendo). Si quien la tomó muere, el rato se acaba y otro la toma.
     asentar   sólo escribe quien conserva el arriendo. Un proceso que despierta tarde no pisa lo que hizo el otro.
-    acusar    sólo el receptor, y sólo si la huella de lo que guardó es la de lo que se mandó.
+    acusar    sólo el receptor al que se le mandó, y sólo si la huella de lo que guardó es la de lo que se mandó.
 
 **Orden de candados.** Quien cambia una entrega toma antes su fila de ``salidas``; si son varias, por orden de id. Con
 un solo orden para todos, un acuse y un despacho no se pueden quedar esperando el uno al otro.
@@ -23,7 +23,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from acuse.estados import Evento, siguiente
+from acuse.estados import Evento, es_valida, siguiente
 from acuse.modelo import EstadoEntrega
 from acuse.persistencia import EntregaORM, EventoORM
 from acuse.servicio.ajustes import Rutas
@@ -60,7 +60,7 @@ class Pendiente:
     abiertas: int
     apartadas: int
     centavos: int
-    mas_antigua_s: float
+    mas_antigua_s: float        # sin contar las apartadas: ésas ya no esperan al receptor, esperan a una persona
 
 
 # ------------------------------------------------------------------------------------------------------- aceptar
@@ -68,7 +68,7 @@ class Pendiente:
 
 def aceptar(ses: Session, pedido: Pedido, rutas: Rutas, momento: datetime) -> Aceptacion:
     """Guarda el trabajo y su pendiente en una sola transacción. Volver a pedir lo mismo no lo duplica."""
-    repetida = _ya_aceptada(ses, pedido)
+    repetida = _repetida(ses, pedido, momento)
     if repetida is not None:
         return repetida
     canal = rutas.resolver(pedido.referencia, pedido.atributos)      # SinRutaAplicable: no se guarda nada
@@ -88,11 +88,25 @@ def aceptar(ses: Session, pedido: Pedido, rutas: Rutas, momento: datetime) -> Ac
         ses.commit()
     except IntegrityError:
         ses.rollback()
-        repetida = _ya_aceptada(ses, pedido)
+        repetida = _repetida(ses, pedido, momento)
         if repetida is None:
             raise
         return repetida
     return Aceptacion(entrega.id, entrega.estado, canal.nombre, nueva=True)
+
+
+def _repetida(ses: Session, pedido: Pedido, momento: datetime) -> Aceptacion | None:
+    """La que ya se había aceptado con esa clave, dicha con la misma garantía que la primera vez.
+
+    Contestar con sólo leerla prometería de más: si la primaria se cayó antes de que otra instancia la tuviera, al
+    volver la muestra aunque esté únicamente ahí. Escribir esta línea espera a otra instancia, y ninguna puede tenerla
+    sin tener todo lo anterior.
+    """
+    hallada = _ya_aceptada(ses, pedido)
+    if hallada is not None:
+        _anotar(ses, hallada.entrega_id, "repetido", "El cliente la volvió a pedir: es ésta misma.", momento)
+        ses.commit()
+    return hallada
 
 
 def _ya_aceptada(ses: Session, pedido: Pedido) -> Aceptacion | None:
@@ -165,7 +179,10 @@ def asentar(
         entrega, resultado = entregas[salida.entrega_id], resultados[salida.entrega_id]
         entrega.intentos += 1
         salida.arriendo = None
-        if resultado.desenlace is Desenlace.DEPOSITADO:
+        if not salida.abierta:
+            _anotar(ses, entrega.id, "copia_de_mas",
+                    f"Intento {entrega.intentos}: iba en camino cuando el receptor confirmó.", resultado.momento)
+        elif resultado.desenlace is Desenlace.DEPOSITADO:
             entrega.estado = siguiente(entrega.estado, Evento.DEPOSITO)
             entrega.enviado_en = resultado.momento
             # Un receptor lento no se arregla mandándole lo mismo más seguido: cada reenvío espera el doble.
@@ -215,18 +232,25 @@ def acusar(
             respuestas.append((acuse, RespuestaAcuse.DESCONOCIDA, None))
             continue
         entrega, segundos = entregas[salida.entrega_id], None
-        if not hmac.compare_digest(acuse.huella, salida.huella):
+        if salida.canal != receptor:
+            respuesta = RespuestaAcuse.DESCONOCIDA
+            _anotar(ses, entrega.id, "acuse_ajeno",
+                    f"Quiso confirmar lo que se le mandó a «{salida.canal}»: no cuenta.", momento, receptor)
+        elif not hmac.compare_digest(acuse.huella, salida.huella):
             respuesta = RespuestaAcuse.HUELLA_DISTINTA
             _anotar(ses, entrega.id, "acuse_huella_distinta",
                     "Lo que guardó no es lo que se le mandó: no cuenta como entrega.", momento, receptor)
         elif entrega.estado is EstadoEntrega.ACUSADO:
             respuesta = RespuestaAcuse.YA_ACUSADA
-        elif entrega.estado is EstadoEntrega.ENVIADO:
+        elif es_valida(entrega.estado, Evento.ACUSE_RECEPTOR):
             respuesta = RespuestaAcuse.ACUSADA
             entrega.estado = siguiente(entrega.estado, Evento.ACUSE_RECEPTOR)
             entrega.acusado_en, entrega.acuse_por = momento, receptor
             entrega.detalle = f"«{receptor}» confirmó lo que guardó."
-            salida.abierta, salida.proximo_intento, salida.arriendo = False, None, None
+            if not salida.abierta:
+                entrega.detalle += " Una persona ya la había cerrado: revisar que no se pagara por otro lado."
+            # El arriendo se queda como esté: si alguien le está mandando otra copia, al asentarla verá que ya se cerró.
+            salida.abierta, salida.proximo_intento = False, None
             segundos = (momento - salida.aceptada_en).total_seconds()
             _anotar(ses, entrega.id, "acusado", entrega.detalle, momento, receptor)
         elif entrega.estado is EstadoEntrega.SIN_ACUSE:
@@ -242,14 +266,34 @@ def acusar(
 
 def reabrir(ses: Session, entrega_id: str, actor: str, momento: datetime) -> bool:
     """Una persona decide que una entrega apartada se vuelva a intentar. Queda escrito quién fue."""
-    salida = ses.scalar(select(SalidaORM).where(SalidaORM.entrega_id == entrega_id).with_for_update())
-    if salida is None or not salida.abierta or salida.proximo_intento is not None:
-        ses.rollback()
+    salida = _apartada(ses, entrega_id)
+    if salida is None:
         return False
     salida.proximo_intento = momento
     _anotar(ses, entrega_id, "reabierto", "Se vuelve a intentar por decisión de una persona.", momento, actor)
     ses.commit()
     return True
+
+
+def cerrar(ses: Session, entrega_id: str, actor: str, motivo: str, momento: datetime) -> bool:
+    """Una persona decide que una entrega apartada no se mande más. No la da por entregada: sigue FALLIDA."""
+    salida = _apartada(ses, entrega_id)
+    if salida is None:
+        return False
+    salida.abierta = False
+    entrega = _entregas(ses, [salida])[entrega_id]
+    entrega.detalle = f"«{actor}» la cerró sin entregar: {motivo}"
+    _anotar(ses, entrega_id, "cerrado", f"No se vuelve a mandar: {motivo}", momento, actor)
+    ses.commit()
+    return True
+
+
+def _apartada(ses: Session, entrega_id: str) -> SalidaORM | None:
+    salida = ses.scalar(select(SalidaORM).where(SalidaORM.entrega_id == entrega_id).with_for_update())
+    if salida is not None and salida.abierta and salida.proximo_intento is None:
+        return salida
+    ses.rollback()
+    return None
 
 
 # ----------------------------------------------------------------------------------------------------- consultar
@@ -261,11 +305,14 @@ def pendientes(ses: Session, momento: datetime) -> list[Pendiente]:
         select(
             SalidaORM.canal, SalidaORM.moneda, func.count(),
             func.sum(case((SalidaORM.proximo_intento.is_(None), 1), else_=0)),
-            func.sum(SalidaORM.centavos), func.min(SalidaORM.aceptada_en),
+            func.sum(SalidaORM.centavos),
+            # Si la edad de una apartada contara, su alarma sonaría hasta que alguien la atienda y taparía a las demás.
+            func.min(case((SalidaORM.proximo_intento.is_not(None), SalidaORM.aceptada_en))),
         ).where(SalidaORM.abierta).group_by(SalidaORM.canal, SalidaORM.moneda)
     ).all()
     return [
-        Pendiente(canal, moneda, cuantas, int(apartadas), int(centavos), (momento - desde).total_seconds())
+        Pendiente(canal, moneda, cuantas, int(apartadas), int(centavos),
+                  (momento - desde).total_seconds() if desde else 0.0)
         for canal, moneda, cuantas, apartadas, centavos, desde in filas
     ]
 
@@ -294,5 +341,5 @@ def _anotar(
 
 __all__ = [
     "Aceptacion", "Asiento", "ClaveReusada", "Pendiente",
-    "aceptar", "acusar", "asentar", "consultar", "pendientes", "reabrir", "tomar",
+    "aceptar", "acusar", "asentar", "cerrar", "consultar", "pendientes", "reabrir", "tomar",
 ]

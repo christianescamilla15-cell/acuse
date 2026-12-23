@@ -70,7 +70,7 @@ def cuentas(escena: Escena, pedidos: dict) -> Cuentas:
         for entrega, p in pedidos.items():
             fila, salida, eventos = libro.consultar(ses, entrega)
             comun = {"clave": p.clave, "entrega": entrega, "referencia": p.referencia, "moneda": p.moneda}
-            cliente.append({**comun, "centavos": str(p.centavos)})
+            cliente.append({**comun, "centavos": str(p.centavos), "destino": p.atributos["destino"]})
             acuse.append({
                 **comun, "centavos": str(salida.centavos), "canal": salida.canal, "estado": fila.estado.value,
                 "aceptada_en": salida.aceptada_en.isoformat(),
@@ -117,6 +117,17 @@ def test_un_emisor_que_se_conforma_con_un_202_pierde_17_en_ese_mismo_recorrido()
     """17 sale también a mano: 12 (muere el banco en la primera ronda con el envío ya asentado) + 5 (en la segunda)."""
     perdidos = [detalle for tipo, detalle in recorrer(confiado=True).hallazgos if tipo == "NO_LLEGO"]
     assert len(perdidos) == 17
+
+
+def test_un_banco_que_siempre_contesta_tarde_tambien_cierra_sus_pagos():
+    """Guarda y confirma, pero su «recibido» nunca llega a tiempo. Si sólo se creyera lo ENVIADO, no cerrarían jamás."""
+    with Escena() as escena:
+        escena.el_banco_contesta_tarde = True
+        pedidos = {aceptar(escena.fabrica, escena.reloj, p): p for p in map(pedido, range(5))}
+        ronda(escena)
+        assert not quedan(escena)
+        informe = cuadrar(cuentas(escena, pedidos))
+    assert (informe.hallazgos, informe.cifras["abonados"]) == ([], 5)
 
 
 def test_si_una_copia_posterior_se_guarda_antes_la_primera_no_cuenta_como_perdida():

@@ -33,8 +33,9 @@ P, E, A, S, F, R = (
     EstadoEntrega.RECHAZADO,
 )
 
-# Lo que el negocio permite. Despachar (o reintentar) sólo desde P, F, R y S; acusar y
-# vencer sólo desde ENVIADO; ACUSADO es terminal y nadie vuelve a PENDIENTE.
+# Lo que el negocio permite. Despachar (o reintentar) sólo desde P, F, R y S; vencer sólo
+# desde ENVIADO; acusar desde ENVIADO y desde FALLIDO, porque que a quien manda no le
+# contesten no prueba que no haya llegado; ACUSADO es terminal y nadie vuelve a PENDIENTE.
 ESPERADO: dict[tuple[EstadoEntrega, Evento], EstadoEntrega] = {}
 for _origen in (P, F, R, S):
     ESPERADO[(_origen, Evento.SIN_RUTA)] = R
@@ -42,6 +43,7 @@ for _origen in (P, F, R, S):
     ESPERADO[(_origen, Evento.DEPOSITO)] = E
     ESPERADO[(_origen, Evento.ACUSE_INMEDIATO)] = A
 ESPERADO[(E, Evento.ACUSE_RECEPTOR)] = A
+ESPERADO[(F, Evento.ACUSE_RECEPTOR)] = A
 ESPERADO[(E, Evento.VENCIMIENTO)] = S
 
 TODAS = list(itertools.product(EstadoEntrega, Evento))
@@ -55,7 +57,7 @@ def _id(par) -> str:
 
 def test_la_tabla_del_codigo_es_exactamente_la_del_negocio():
     assert TRANSICIONES == ESPERADO
-    assert len(TODAS) == 36 and len(VALIDAS) == 18 and len(INVALIDAS) == 18
+    assert len(TODAS) == 36 and len(VALIDAS) == 19 and len(INVALIDAS) == 17
 
 
 @pytest.mark.parametrize("par", VALIDAS, ids=_id)
@@ -117,11 +119,23 @@ def test_hay_brecha_solo_cuando_algo_excedio_su_plazo(sin_acuse, hay):
 
 # ------------------------------------------- las inválidas, por las operaciones públicas
 
-NO_ACUSABLES = [P, A, F, R, S]
+NO_ACUSABLES = [P, A, R, S]
+
+
+@pytest.mark.parametrize("estado", [E, F], ids=lambda e: e.value)
+def test_el_acuse_del_receptor_entrega_lo_enviado_y_tambien_lo_que_creiamos_fallido(estado):
+    sesiones = nueva_bd()
+    sembrar_entrega(sesiones, estado, referencia="LIQ-X")
+
+    assert orquestador(sesiones).registrar_acuse(["LIQ-X"], actor="receptor") == 1
+
+    fila = entrega_por_referencia(sesiones, "LIQ-X")
+    assert (fila.estado, fila.acuse_por) == (A, "receptor")
+    assert tipos_evento(sesiones) == ["acusado"]
 
 
 @pytest.mark.parametrize("estado", NO_ACUSABLES, ids=lambda e: e.value)
-def test_el_acuse_del_receptor_solo_mueve_lo_que_esta_enviado(estado):
+def test_el_acuse_del_receptor_no_mueve_lo_que_no_salio_ni_lo_vencido(estado):
     sesiones = nueva_bd()
     sembrar_entrega(sesiones, estado, referencia="LIQ-X")
 

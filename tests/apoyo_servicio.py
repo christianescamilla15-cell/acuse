@@ -18,12 +18,13 @@ from acuse.servicio import libro
 from acuse.servicio.ajustes import Ajustes, Rutas
 from acuse.servicio.api import crear_app
 from acuse.servicio.envio import Mensajero
-from acuse.servicio.mensajes import Pedido
+from acuse.servicio.mensajes import Desenlace, Pedido, Resultado
 from laboratorio import banco as laboratorio_banco
 
 from apoyo import nueva_bd
 
 LLAVE = b"llave-de-prueba-con-mas-de-32-bytes!!"
+LLAVES = {"banco-norte": LLAVE, "banco-sur": b"otra-llave-de-prueba-con-mas-de-32-bytes"}
 PLAZO_S = 10
 RUTAS = Rutas.desde_json(json.dumps({
     "canales": {
@@ -52,7 +53,7 @@ class Reloj:
 
 
 def ajustes(**cambios) -> Ajustes:
-    return Ajustes(**{"bd": "sqlite://", "rutas": RUTAS, "llave_acuses": LLAVE, "quien": "prueba", **cambios})
+    return Ajustes(**{"bd": "sqlite://", "rutas": RUTAS, "llaves_acuses": LLAVES, "quien": "prueba", **cambios})
 
 
 def pedido(n: int = 1, **cambios) -> Pedido:
@@ -64,6 +65,24 @@ def pedido(n: int = 1, **cambios) -> Pedido:
 def aceptar(fabrica, reloj, trabajo: Pedido | None = None) -> str:
     with fabrica() as ses:
         return libro.aceptar(ses, trabajo or pedido(), RUTAS, reloj()).entrega_id
+
+
+def tomar(fabrica, reloj, *, canal="banco-norte", lote=10, arriendo_s=30):
+    with fabrica() as ses:
+        return libro.tomar(ses, canal=canal, quien="a", lote=lote, arriendo_s=arriendo_s, momento=reloj())
+
+
+def asentar(fabrica, reloj, arriendo, ids, desenlace=Desenlace.DEPOSITADO):
+    resultados = {i: Resultado(desenlace, reloj(), "motivo") for i in ids}
+    with fabrica() as ses:
+        return libro.asentar(ses, arriendo, resultados, rutas=RUTAS, retroceso=lambda n: 2.0 ** n)
+
+
+def mandar(fabrica, reloj, desenlace=Desenlace.DEPOSITADO):
+    """Una vuelta de despachador sin red: toma lo que haya y lo asienta con ese desenlace."""
+    arriendo, envios = tomar(fabrica, reloj)
+    asentar(fabrica, reloj, arriendo, [e.entrega_id for e in envios], desenlace)
+    return envios
 
 
 class Escena:
@@ -79,6 +98,7 @@ class Escena:
         self.banco = laboratorio_banco.Banco(
             "banco-norte", engine, self.api, "/v1/acuses", LLAVE, reloj=self.reloj)
         self.mensajero = Mensajero(httpx2.Client(transport=httpx2.MockTransport(self._al_banco)), RUTAS, self.reloj)
+        self.el_banco_contesta_tarde = False
 
     def __enter__(self) -> Escena:
         self.api.__enter__()        # un solo ciclo de eventos para toda la escena: sin esto se crea uno por petición
@@ -90,6 +110,8 @@ class Escena:
     def _al_banco(self, peticion: httpx2.Request) -> httpx2.Response:
         motivo = self.banco.recibir(
             peticion.headers["idempotency-key"], int(peticion.headers["acuse-intento"]), json.loads(peticion.content))
+        if self.el_banco_contesta_tarde:
+            raise httpx2.ReadTimeout("contestó cuando ya nadie lo oía", request=peticion)
         return httpx2.Response(422, json={"motivo": motivo}) if motivo else httpx2.Response(202)
 
     def abonos(self) -> list[laboratorio_banco.Recibido]:

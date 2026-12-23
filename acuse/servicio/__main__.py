@@ -8,36 +8,17 @@ import sys
 
 import httpx2
 import uvicorn
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
 from acuse.servicio import esquema
 from acuse.servicio.ajustes import AjusteInvalido, Ajustes, url_de_sqlalchemy
 from acuse.servicio.api import crear_app
+from acuse.servicio.base import conectar
 from acuse.servicio.despachador import Despachador, atender_salud
 from acuse.servicio.envio import Mensajero
 from acuse.servicio.medidas import Medidas
 
 log = logging.getLogger("acuse")
-
-
-def conectar(url: str) -> Engine:
-    """Con límites en todo: una base que cambia de primaria no avisa, simplemente deja de contestar."""
-    if not url.startswith("postgresql"):
-        return create_engine(url)
-    return create_engine(
-        # Con la base sana, una conexión se desocupa en milisegundos: esperar más de un segundo ya es otra cosa.
-        url, pool_size=8, max_overflow=4, pool_timeout=1, pool_pre_ping=True, pool_recycle=300,
-        connect_args={
-            "connect_timeout": 2,
-            # Milisegundos sin que el otro lado confirme lo enviado antes de dar por muerta la conexión.
-            "tcp_user_timeout": 3000,
-            "options": "-c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=10000",
-            # Si la dirección todavía lleva a la primaria anterior, ya degradada, no se queda pegado a ella.
-            "target_session_attrs": "read-write",
-        },
-    )
 
 
 def main(argumentos: list[str]) -> int:
@@ -47,8 +28,9 @@ def main(argumentos: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     if argumentos == ["migrar"]:        # corre antes que todo lo demás: sólo necesita la base
-        esquema.migrar(conectar(url_de_sqlalchemy(os.environ["ACUSE_BD"])))
-        log.info("esquema en la versión %s", esquema.esperado())
+        engine = conectar(url_de_sqlalchemy(os.environ["ACUSE_BD"]), consulta_ms=0)
+        esquema.migrar(engine)
+        log.info("esquema en la versión %s", esquema.actual(engine))
         return 0
     try:
         ajustes = Ajustes.desde_entorno(os.environ)

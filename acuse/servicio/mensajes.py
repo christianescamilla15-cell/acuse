@@ -55,8 +55,8 @@ class Envio:
 
 class Desenlace(str, enum.Enum):
     DEPOSITADO = "depositado"        # el receptor contestó que sí; todavía NO es una entrega
-    FALLA = "falla"                  # no contestó o no pudo: se vuelve a intentar
-    RECHAZO = "rechazo"              # contestó que así nunca lo va a aceptar: espera a una persona
+    FALLA = "falla"                  # no contestó, o contestó algo que no es sobre esta entrega: se reintenta
+    RECHAZO = "rechazo"              # contestó que ésta, así, nunca la va a aceptar: espera a una persona
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,7 @@ class RespuestaAcuse(str, enum.Enum):
     AUN_NO_ENVIADA = "aun_no_enviada"      # llegó antes de que asentáramos el envío: que lo repita en un momento
     TARDIA = "tardia"                      # venció y se está volviendo a mandar: el reenvío la cierra
     HUELLA_DISTINTA = "huella_distinta"    # recibió otra cosa: NO es la entrega que se le mandó
-    DESCONOCIDA = "desconocida"            # nadie se la mandó
+    DESCONOCIDA = "desconocida"            # a él nadie se la mandó
 
 
 __all__ = ["Acuse", "Desenlace", "Envio", "Pedido", "RespuestaAcuse", "Resultado"]

@@ -1,6 +1,7 @@
 """Firma de los acuses: sin saber QUIÉN confirma, un acuse no prueba nada.
 
-El receptor firma el cuerpo EXACTO que manda y la hora en que lo hace, con una llave que sólo él y Acuse conocen:
+El receptor firma el cuerpo EXACTO que manda y la hora en que lo hace, con una llave que sólo él y Acuse conocen. Cada
+receptor tiene la suya: con una compartida, la firma probaría que es uno de ellos, pero no cuál.
 
     Acuse-Firma: t=1766480000,v1=<HMAC-SHA256 en hexadecimal de "t.cuerpo">
 
@@ -28,7 +29,7 @@ def firmar(llave: bytes, cuerpo: bytes, momento: float) -> str:
 
 def verificar(llave: bytes, cuerpo: bytes, encabezado: str | None, momento: float) -> None:
     if not llave:
-        raise FirmaInvalida("El servicio no tiene llave para verificar acuses: no acepta ninguno.")
+        raise FirmaInvalida("No hay llave para ese receptor: no se le puede creer ningún acuse.")
     partes = _FORMATO.match(encabezado or "")
     if partes is None:
         raise FirmaInvalida(f"Falta el encabezado {ENCABEZADO} o no tiene la forma t=…,v1=….")

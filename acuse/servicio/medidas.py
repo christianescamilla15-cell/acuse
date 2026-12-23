@@ -91,7 +91,8 @@ class _LibroAbierto:
         apartadas = GaugeMetricFamily(
             "acuse_apartadas", "Esperan a una persona: no se reintentan solas.", labels=["canal"])
         antigua = GaugeMetricFamily(
-            "acuse_pendiente_mas_antigua_segundos", "Edad de la más vieja sin confirmar.", labels=["canal"])
+            "acuse_pendiente_mas_antigua_segundos", "Edad de la más vieja sin confirmar que se sigue intentando.",
+            labels=["canal"])
         dinero = GaugeMetricFamily(
             "acuse_pendientes_centavos", "Importe sin confirmar, en centavos.", labels=["canal", "moneda"])
         # Los canales sin pendientes se publican en cero: «no hay» y «no sé» no se pueden ver igual.

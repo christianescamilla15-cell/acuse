@@ -5,6 +5,7 @@ import threading
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx2
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.exc import OperationalError
 
 from acuse.modelo import EstadoEntrega
 from acuse.servicio import libro
+from acuse.servicio.ajustes import CanalHTTP, Rutas
 from acuse.servicio.despachador import Despachador, atender_salud, retroceso
 from acuse.servicio.envio import Mensajero
 from acuse.servicio.medidas import Medidas
@@ -36,11 +38,60 @@ def test_cada_envio_lleva_su_clave_y_su_numero_de_intento():
 
 @pytest.mark.parametrize("codigo, esperado", [
     (200, Desenlace.DEPOSITADO), (202, Desenlace.DEPOSITADO),
+    # Habla de esta entrega: repetirla igual no la arregla.
+    (400, Desenlace.RECHAZO), (413, Desenlace.RECHAZO), (415, Desenlace.RECHAZO), (422, Desenlace.RECHAZO),
+    # Habla del receptor o del camino, y le pasa a todas: se arregla de aquel lado y se sigue.
     (500, Desenlace.FALLA), (503, Desenlace.FALLA), (408, Desenlace.FALLA), (429, Desenlace.FALLA),
-    (400, Desenlace.RECHAZO), (404, Desenlace.RECHAZO), (422, Desenlace.RECHAZO), (302, Desenlace.RECHAZO),
+    (302, Desenlace.FALLA), (401, Desenlace.FALLA), (403, Desenlace.FALLA), (404, Desenlace.FALLA),
+    (409, Desenlace.FALLA),     # «esa clave la estoy atendiendo ahora mismo»
 ])
 def test_lo_que_contesta_el_receptor_decide_si_se_reintenta(codigo, esperado):
     assert mensajero(lambda _: httpx2.Response(codigo)).enviar(ENVIO).desenlace is esperado
+
+
+class CuerpoSinFin(httpx2.SyncByteStream):
+    leidos = 0
+
+    def __iter__(self):
+        while True:
+            self.leidos += 1
+            assert self.leidos < 5, "se quedó leyendo algo que nunca acaba"
+            yield b"y otra cosa "
+
+
+def test_un_banco_que_no_deja_de_hablar_no_detiene_al_despachador():
+    cuerpo = CuerpoSinFin()
+    resultado = mensajero(lambda _: httpx2.Response(202, stream=cuerpo)).enviar(ENVIO)
+    assert (resultado.desenlace, cuerpo.leidos) == (Desenlace.DEPOSITADO, 0)
+
+
+def test_la_conexion_se_vuelve_a_usar_si_el_banco_contesta_sin_cuerpo():
+    """Con un servidor de verdad: lo que se cuida es el protocolo, y un transporte simulado no lo tiene."""
+    puertos = set()
+
+    class Banco(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            puertos.add(self.client_address[1])
+            self.rfile.read(int(self.headers["content-length"]))
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), Banco)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    rutas = Rutas([CanalHTTP("banco-norte", f"http://127.0.0.1:{servidor.server_address[1]}/", 10)], [])
+    try:
+        with httpx2.Client(timeout=5) as cliente:
+            desenlaces = {Mensajero(cliente, rutas).enviar(ENVIO).desenlace for _ in range(3)}
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+    assert (desenlaces, len(puertos)) == ({Desenlace.DEPOSITADO}, 1)
 
 
 @pytest.mark.parametrize("error", [

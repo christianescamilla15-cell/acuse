@@ -12,11 +12,11 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, Request, Response
+from fastapi import Depends, FastAPI, Header, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, InternalError, OperationalError, ProgrammingError
+from sqlalchemy.exc import DBAPIError, InterfaceError, InternalError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolAgotado
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException
@@ -26,12 +26,17 @@ from acuse.modelo import EstadoEntrega, ahora
 from acuse.ruteo import SinRutaAplicable
 from acuse.servicio import libro
 from acuse.servicio.ajustes import Ajustes
+from acuse.servicio.base import falta_la_base
 from acuse.servicio.corte import CircuitoAbierto, Cortacircuitos
 from acuse.servicio.firma import ENCABEZADO, FirmaInvalida, verificar
 from acuse.servicio.medidas import TIPO, Medidas
 from acuse.servicio.mensajes import Acuse, Pedido, RespuestaAcuse
 
-Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+# Sin caracteres de control ni espacios en las orillas. PostgreSQL no puede guardar un NUL, y recortar en silencio haría
+# que la referencia de aquí no fuera la del cliente.
+LIMPIO = r"^[^\x00-\x20\x7f]([^\x00-\x1f\x7f]*[^\x00-\x20\x7f])?$"
+Texto = Annotated[str, StringConstraints(pattern=LIMPIO, max_length=64)]
+Id = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$", description="El que devolvió `POST /v1/trabajos`.")]
 
 
 def _mayor_que_cero(importe: str) -> str:
@@ -46,8 +51,8 @@ Importe = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,13}\.[0-9]{2}$"), 
 class TrabajoEntrada(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    referencia: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)] = Field(
-        description="Folio de negocio.", examples=["LIQ-000123"])
+    referencia: Annotated[str, StringConstraints(pattern=LIMPIO, max_length=160)] = Field(
+        description="Folio de negocio, tal como lo usa el cliente.", examples=["LIQ-000123"])
     importe: Importe = Field(
         description="Texto con dos decimales exactos y mayor que cero. El servicio no redondea dinero ajeno.",
         examples=["1520.75"])
@@ -103,7 +108,7 @@ class EntregaSalida(BaseModel):
     enviada_en: datetime | None
     acusada_en: datetime | None
     acuse_por: str | None
-    apartada: bool = Field(description="No se reintenta sola: espera a que una persona la reabra.")
+    apartada: bool = Field(description="No se reintenta sola: espera a que una persona la reabra o la cierre.")
     detalle: str
     historia: list[EventoSalida]
 
@@ -114,21 +119,17 @@ class Reapertura(BaseModel):
     actor: Texto = Field(description="Quién decide que se vuelva a intentar.")
 
 
+class Cierre(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actor: Texto = Field(description="Quién decide que no se mande más.")
+    motivo: Annotated[str, StringConstraints(pattern=LIMPIO, max_length=300)] = Field(
+        description="Por qué, para quien la encuentre después.", examples=["La cuenta se canceló: va con otro folio"])
+
+
 class Problema(BaseModel):
     error: str
     detalle: str
-
-
-# Lo que contesta un servidor que se apaga, que todavía no abre o que dejó de ser la primaria.
-NO_ATIENDE = {"57P01", "57P02", "57P03", "25006"}
-
-
-def falta_la_base(exc: Exception) -> bool:
-    """Falso si la base contestó y lo que falló fue esta operación: un candado ocupado o una consulta lenta."""
-    if not isinstance(exc, (OperationalError, InterfaceError, InternalError)):
-        return isinstance(exc, PoolAgotado)
-    estado = getattr(exc.orig, "sqlstate", None)
-    return estado is None or estado[:2] == "08" or estado in NO_ATIENDE
 
 
 def _sesion(peticion: Request) -> Iterator[Session]:
@@ -136,8 +137,19 @@ def _sesion(peticion: Request) -> Iterator[Session]:
         yield ses
 
 
+async def _firmado(
+    peticion: Request, lote: LoteAcuses, firma: Annotated[str | None, Header(alias=ENCABEZADO)] = None,
+) -> LoteAcuses:
+    """El lote, sólo si lo firmó quien dice ser: la llave se elige por el nombre que viene adentro de lo firmado."""
+    estado = peticion.app.state
+    verificar(
+        estado.llaves_acuses.get(lote.receptor, b""), await peticion.body(), firma, estado.reloj().timestamp())
+    return lote
+
+
 # A nivel de módulo: FastAPI resuelve las anotaciones con los nombres del módulo, no con los de la función.
 Sesion = Annotated[Session, Depends(_sesion)]
+LoteFirmado = Annotated[LoteAcuses, Depends(_firmado)]
 
 
 def _problema(codigo: int, error: str, detalle: str, **encabezados: str) -> JSONResponse:
@@ -175,6 +187,7 @@ def crear_app(
         corte.sirvio(paso)
 
     app.state.sesion = sesion
+    app.state.llaves_acuses, app.state.reloj = ajustes.llaves_acuses, reloj
 
     def leer_pendientes() -> list[libro.Pendiente]:
         with sesion() as ses:
@@ -224,7 +237,7 @@ def crear_app(
         return _problema(401, "firma_invalida", str(exc))
 
     async def base_no_disponible(_: Request, exc: Exception) -> JSONResponse:
-        if isinstance(exc, (IntegrityError, ProgrammingError)):
+        if isinstance(exc, DBAPIError) and not isinstance(exc, (OperationalError, InterfaceError, InternalError)):
             raise exc        # eso no se arregla esperando: es un defecto y debe verse como 500
         return _problema(503, "base_no_disponible", "Repite la petición con la misma clave.", **{"Retry-After": "1"})
 
@@ -256,18 +269,13 @@ def crear_app(
         return TrabajoSalida(
             entrega=aceptacion.entrega_id, estado=aceptacion.estado, canal=aceptacion.canal, nueva=aceptacion.nueva)
 
-    async def acuse_firmado(
-        peticion: Request, firma: Annotated[str | None, Header(alias=ENCABEZADO)] = None,
-    ) -> None:
-        verificar(ajustes.llave_acuses, await peticion.body(), firma, reloj().timestamp())
-
     @app.post(
-        "/v1/acuses", tags=["acuses"], summary="Confirmar lo recibido", dependencies=[Depends(acuse_firmado)],
+        "/v1/acuses", tags=["acuses"], summary="Confirmar lo recibido",
         response_description="Qué pasó con cada acuse, en el orden en que llegaron.",
         responses={401: {"model": Problema, "description": "La firma no es del receptor."}, **ERRORES},
     )
-    def acusar(lote: LoteAcuses, ses: Sesion) -> list[AcuseSalida]:
-        """Sólo el receptor cierra una entrega, y sólo si lo que guardó es lo que se le mandó."""
+    def acusar(lote: LoteFirmado, ses: Sesion) -> list[AcuseSalida]:
+        """Sólo el receptor al que se le mandó cierra una entrega, y sólo si lo que guardó es lo que se le mandó."""
         respuestas = libro.acusar(ses, lote.receptor, [Acuse(a.entrega, a.huella) for a in lote.acuses], reloj())
         for _, respuesta, segundos in respuestas:
             medidas.acuses.labels(respuesta.value).inc()
@@ -280,11 +288,11 @@ def crear_app(
         response_description="Dónde va y todo lo que le ha pasado.",
         responses={404: {"model": Problema, "description": "No existe."}, 422: ERRORES[422], 503: ERRORES[503]},
     )
-    def consultar(entrega: str, ses: Sesion) -> EntregaSalida:
+    def consultar(entrega: Id, ses: Sesion) -> EntregaSalida:
         """El estado de hoy y la secuencia completa: con eso se explica cualquier entrega sin abrir la base."""
         hallada = libro.consultar(ses, entrega)
         if hallada is None:
-            return _problema(404, "no_existe", f"No hay una entrega «{entrega[:64]}».")   # type: ignore[return-value]
+            return _problema(404, "no_existe", f"No hay una entrega «{entrega}».")        # type: ignore[return-value]
         fila, salida, eventos = hallada
         return EntregaSalida(
             entrega=fila.id, referencia=fila.referencia, canal=salida.canal,
@@ -300,9 +308,20 @@ def crear_app(
         response_description="Se va a volver a intentar.",
         responses={409: {"model": Problema, "description": "No está apartada: no hay nada que reabrir."}, **ERRORES},
     )
-    def reabrir(entrega: str, cuerpo: Reapertura, ses: Sesion) -> dict[str, str]:
+    def reabrir(entrega: Id, cuerpo: Reapertura, ses: Sesion) -> dict[str, str]:
         """Lo que el receptor rechazó en definitiva no se reintenta solo. Alguien lo revisa y lo reabre aquí."""
         if not libro.reabrir(ses, entrega, cuerpo.actor, reloj()):
+            return _problema(409, "no_apartada", "Esa entrega no está apartada.")         # type: ignore[return-value]
+        return {"entrega": entrega}
+
+    @app.post(
+        "/v1/entregas/{entrega}/cierre", tags=["entregas"], summary="Cerrar una entrega apartada sin entregarla",
+        response_description="No se va a volver a mandar.",
+        responses={409: {"model": Problema, "description": "No está apartada: no hay nada que cerrar."}, **ERRORES},
+    )
+    def cerrar(entrega: Id, cuerpo: Cierre, ses: Sesion) -> dict[str, str]:
+        """Para lo que ya no se debe mandar. No cuenta como entregada: queda fallida, con quién la cerró y por qué."""
+        if not libro.cerrar(ses, entrega, cuerpo.actor, cuerpo.motivo, reloj()):
             return _problema(409, "no_apartada", "Esa entrega no está apartada.")         # type: ignore[return-value]
         return {"entrega": entrega}
 

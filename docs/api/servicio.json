@@ -98,7 +98,7 @@
           "acuses"
         ],
         "summary": "Confirmar lo recibido",
-        "description": "Sólo el receptor cierra una entrega, y sólo si lo que guardó es lo que se le mandó.",
+        "description": "Sólo el receptor al que se le mandó cierra una entrega, y sólo si lo que guardó es lo que se le mandó.",
         "operationId": "acusar_v1_acuses_post",
         "parameters": [
           {
@@ -201,8 +201,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "El que devolvió `POST /v1/trabajos`.",
               "title": "Entrega"
-            }
+            },
+            "description": "El que devolvió `POST /v1/trabajos`."
           }
         ],
         "responses": {
@@ -264,8 +267,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "El que devolvió `POST /v1/trabajos`.",
               "title": "Entrega"
-            }
+            },
+            "description": "El que devolvió `POST /v1/trabajos`."
           }
         ],
         "requestBody": {
@@ -335,6 +341,96 @@
           }
         }
       }
+    },
+    "/v1/entregas/{entrega}/cierre": {
+      "post": {
+        "tags": [
+          "entregas"
+        ],
+        "summary": "Cerrar una entrega apartada sin entregarla",
+        "description": "Para lo que ya no se debe mandar. No cuenta como entregada: queda fallida, con quién la cerró y por qué.",
+        "operationId": "cerrar_v1_entregas__entrega__cierre_post",
+        "parameters": [
+          {
+            "name": "entrega",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "El que devolvió `POST /v1/trabajos`.",
+              "title": "Entrega"
+            },
+            "description": "El que devolvió `POST /v1/trabajos`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cierre"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "No se va a volver a mandar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Cerrar V1 Entregas  Entrega  Cierre Post"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está apartada: no hay nada que cerrar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo no es JSON legible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La petición no se puede aceptar así. No se guardó nada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -344,7 +440,7 @@
           "entrega": {
             "type": "string",
             "maxLength": 64,
-            "minLength": 1,
+            "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$",
             "title": "Entrega"
           },
           "huella": {
@@ -378,6 +474,34 @@
           "respuesta"
         ],
         "title": "AcuseSalida"
+      },
+      "Cierre": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$",
+            "title": "Actor",
+            "description": "Quién decide que no se mande más."
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$",
+            "title": "Motivo",
+            "description": "Por qué, para quien la encuentre después.",
+            "examples": [
+              "La cuenta se canceló: va con otro folio"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "actor",
+          "motivo"
+        ],
+        "title": "Cierre"
       },
       "EntregaSalida": {
         "properties": {
@@ -456,7 +580,7 @@
           "apartada": {
             "type": "boolean",
             "title": "Apartada",
-            "description": "No se reintenta sola: espera a que una persona la reabra."
+            "description": "No se reintenta sola: espera a que una persona la reabra o la cierre."
           },
           "detalle": {
             "type": "string",
@@ -543,7 +667,7 @@
           "receptor": {
             "type": "string",
             "maxLength": 64,
-            "minLength": 1,
+            "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$",
             "title": "Receptor",
             "examples": [
               "banco-norte"
@@ -590,7 +714,7 @@
           "actor": {
             "type": "string",
             "maxLength": 64,
-            "minLength": 1,
+            "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$",
             "title": "Actor",
             "description": "Quién decide que se vuelva a intentar."
           }
@@ -620,9 +744,9 @@
           "referencia": {
             "type": "string",
             "maxLength": 160,
-            "minLength": 1,
+            "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$",
             "title": "Referencia",
-            "description": "Folio de negocio.",
+            "description": "Folio de negocio, tal como lo usa el cliente.",
             "examples": [
               "LIQ-000123"
             ]
@@ -645,14 +769,15 @@
             ]
           },
           "atributos": {
-            "additionalProperties": {
-              "type": "string",
-              "maxLength": 64,
-              "minLength": 1
+            "patternProperties": {
+              "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[^\\x00-\\x20\\x7f]([^\\x00-\\x1f\\x7f]*[^\\x00-\\x20\\x7f])?$"
+              }
             },
             "propertyNames": {
-              "maxLength": 64,
-              "minLength": 1
+              "maxLength": 64
             },
             "type": "object",
             "maxProperties": 10,

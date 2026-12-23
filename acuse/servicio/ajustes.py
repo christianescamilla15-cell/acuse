@@ -7,14 +7,15 @@ from __future__ import annotations
 
 import json
 import socket
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from acuse.modelo import ReglaRuteo
 from acuse.ruteo import Enrutador
 
 LLAVE_MINIMA = 32      # bytes: una llave HMAC-SHA256 más corta que su salida sólo resta
+ESPERAS_POR_ENVIO = 3  # conectar, escribir y oír la respuesta: el tope de httpx2 es para cada una, no para el envío
 
 
 class AjusteInvalido(ValueError):
@@ -68,11 +69,11 @@ class Rutas:
 class Ajustes:
     bd: str
     rutas: Rutas
-    llave_acuses: bytes = b""
+    llaves_acuses: Mapping[str, bytes] = field(default_factory=dict, repr=False)    # una por receptor
     canal: str | None = None         # el que atiende ESTE despachador; None = todos
-    lote: int = 40                   # cuántas toma de una vez
+    lote: int = 20                   # cuántas toma de una vez
     hilos: int = 10                  # cuántas manda al mismo tiempo
-    espera_http_s: float = 3.0       # cuánto espera a que el receptor conteste
+    espera_http_s: float = 3.0       # cuánto espera al receptor en cada paso de un envío
     arriendo_s: float = 30.0         # cuánto tiempo son suyas antes de que otro pueda tomarlas
     pausa_s: float = 0.25            # descanso cuando no hay nada
     retroceso_s: float = 1.0         # primer reintento tras una falla; se duplica en cada una
@@ -83,14 +84,14 @@ class Ajustes:
     def __post_init__(self) -> None:
         if self.lote < 1 or self.hilos < 1:
             raise AjusteInvalido("ACUSE_LOTE y ACUSE_HILOS deben ser de al menos 1.")
-        # Peor caso: cada tanda de `hilos` envíos agota su espera. Si el arriendo venciera antes, otro proceso
-        # tomaría lo que éste aún está mandando: no se pierde ni se paga doble (ver libro.asentar), pero se trabaja
-        # doble justo cuando el receptor está lento.
-        tandas = -(-self.lote // self.hilos)
-        if tandas * self.espera_http_s >= self.arriendo_s:
+        # Cada tanda de `hilos` envíos agota todas sus esperas. Si el arriendo venciera antes, otro proceso tomaría lo
+        # que éste aún está mandando: no se pierde ni se paga doble (ver libro.asentar), pero se trabaja doble justo
+        # cuando el receptor está lento.
+        tandas, por_tanda = -(-self.lote // self.hilos), ESPERAS_POR_ENVIO * self.espera_http_s
+        if tandas * por_tanda >= self.arriendo_s:
             raise AjusteInvalido(
-                f"El arriendo ({self.arriendo_s:g} s) no alcanza para el peor caso de un lote: {tandas} tandas de "
-                f"{self.espera_http_s:g} s. Sube ACUSE_ARRIENDO_S o baja ACUSE_LOTE."
+                f"El arriendo ({self.arriendo_s:g} s) no alcanza para un lote si el receptor está lento: {tandas} "
+                f"tandas de {por_tanda:g} s. Sube ACUSE_ARRIENDO_S o baja ACUSE_LOTE."
             )
         if self.canal is not None and self.canal not in self.rutas.canales:
             raise AjusteInvalido(f"ACUSE_CANAL=«{self.canal}» no está en el archivo de rutas.")
@@ -109,13 +110,12 @@ class Ajustes:
             except ValueError as exc:
                 raise AjusteInvalido(f"{nombre}={env[nombre]!r} no es un número.") from exc
 
-        llave = env.get("ACUSE_LLAVE_ACUSES", "").encode()
-        if llave and len(llave) < LLAVE_MINIMA:
-            raise AjusteInvalido(f"ACUSE_LLAVE_ACUSES necesita al menos {LLAVE_MINIMA} bytes.")
+        rutas = Rutas.desde_json(Path(obligatorio("ACUSE_RUTAS")).read_text(encoding="utf-8"))
+        carpeta = env.get("ACUSE_LLAVES_ACUSES")       # sólo la API verifica acuses: al despachador no se le dan
         return cls(
             bd=url_de_sqlalchemy(obligatorio("ACUSE_BD")),
-            rutas=Rutas.desde_json(Path(obligatorio("ACUSE_RUTAS")).read_text(encoding="utf-8")),
-            llave_acuses=llave,
+            rutas=rutas,
+            llaves_acuses=leer_llaves(Path(carpeta), rutas.canales) if carpeta else {},
             canal=env.get("ACUSE_CANAL") or None,
             lote=int(numero("ACUSE_LOTE", cls.lote)),
             hilos=int(numero("ACUSE_HILOS", cls.hilos)),
@@ -126,6 +126,18 @@ class Ajustes:
         )
 
 
+def leer_llaves(carpeta: Path, receptores: Iterable[str]) -> dict[str, bytes]:
+    """Un archivo por receptor, con su nombre: así monta Kubernetes un secreto. Lo que empieza con punto es suyo."""
+    llaves = {a.name: a.read_bytes().strip() for a in carpeta.iterdir() if not a.name.startswith(".")}
+    if sin_llave := sorted(set(receptores) - llaves.keys()):
+        raise AjusteInvalido(f"Sin su llave, nadie podría confirmar lo que se le mande a: {', '.join(sin_llave)}.")
+    if cortas := sorted(n for n, llave in llaves.items() if len(llave) < LLAVE_MINIMA):
+        raise AjusteInvalido(f"Una llave necesita al menos {LLAVE_MINIMA} bytes. Más corta: {', '.join(cortas)}.")
+    if len(set(llaves.values())) < len(llaves):
+        raise AjusteInvalido("Dos receptores tienen la misma llave: cualquiera podría confirmar por el otro.")
+    return llaves
+
+
 def url_de_sqlalchemy(url: str) -> str:
     """El operador de PostgreSQL entrega ``postgresql://…``; SQLAlchemy necesita saber además el controlador."""
     for prefijo in ("postgresql://", "postgres://"):
@@ -134,4 +146,4 @@ def url_de_sqlalchemy(url: str) -> str:
     return url
 
 
-__all__ = ["AjusteInvalido", "Ajustes", "CanalHTTP", "Rutas", "url_de_sqlalchemy"]
+__all__ = ["AjusteInvalido", "Ajustes", "CanalHTTP", "Rutas", "leer_llaves", "url_de_sqlalchemy"]

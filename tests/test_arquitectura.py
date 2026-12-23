@@ -16,7 +16,7 @@ El servicio (`acuse.servicio`) usa el mismo dominio y la misma persistencia, y n
 orquestador de la demo:
 
     dominio         ajustes, mensajes, firma           sólo biblioteca estándar
-    infraestructura tablas, esquema, migraciones       dominio + SQLAlchemy/Alembic
+    infraestructura base, tablas, esquema, migraciones dominio + SQLAlchemy/Alembic
     transacciones   libro                              dominio, infraestructura + SQLAlchemy
     salida          envio                              dominio + httpx2
     procesos        medidas, api, despachador, __main__   todo lo anterior + su librería
@@ -56,6 +56,7 @@ CAPAS: dict[str, str] = {
     "acuse.servicio.corte": "dominio",
     "acuse.servicio.mensajes": "dominio",
     "acuse.servicio.firma": "dominio",
+    "acuse.servicio.base": "infraestructura",
     "acuse.servicio.tablas": "infraestructura",
     "acuse.servicio.esquema": "migracion",
     "acuse.servicio.migraciones": "raiz",

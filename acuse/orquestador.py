@@ -376,7 +376,7 @@ class Orquestador:
     # ------------------------------------------------------------- registrar_acuse
 
     def registrar_acuse(self, referencias: list[str], actor: str) -> int:
-        """Registra el acuse del RECEPTOR: pasa ENVIADO → ACUSADO.
+        """Registra el acuse del RECEPTOR: lo ENVIADO, y lo que se creía FALLIDO, pasa a ACUSADO.
 
         Devuelve cuántas entregas se marcaron. Comparar ese número contra
         `len(referencias)` es lo que revela un acuse que cita referencias que nadie
@@ -460,7 +460,7 @@ class Orquestador:
                             "acuse_ignorado",
                             f"«{actor}» acusó la referencia «{referencia}», pero la "
                             f"entrega está en {fila.estado.value} y sólo se acusa lo que "
-                            "está ENVIADO.",
+                            "se le mandó.",
                             actor=actor,
                             momento=momento,
                         )

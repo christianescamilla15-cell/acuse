@@ -7,7 +7,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, InternalError, Operationa
 from sqlalchemy.exc import TimeoutError as PoolAgotado
 
 from acuse.servicio import libro
-from acuse.servicio.api import crear_app, falta_la_base
+from acuse.servicio.api import crear_app
+from acuse.servicio.base import falta_la_base
 from acuse.servicio.corte import CircuitoAbierto, Cortacircuitos
 
 from apoyo_servicio import Escena, ajustes
