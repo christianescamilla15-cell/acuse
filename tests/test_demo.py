@@ -19,7 +19,7 @@ from historias import HISTORIAS, recorrer
 
 DEMO = RAIZ_REPO / "demo"
 EVIDENCIA = json.loads((RAIZ_REPO / "docs" / "evidencia" / "evidencia.json").read_text(encoding="utf-8"))
-VISITA = (RAIZ_REPO / "tests" / "visita_demo.js").read_text(encoding="utf-8")
+VISITA = (RAIZ_REPO / "tests" / "visita_demo.js").read_text(encoding="utf-8") + "visitarDemo()"
 
 
 def _grabar() -> str:

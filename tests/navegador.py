@@ -84,12 +84,12 @@ def _chrome(perfil: Path) -> Iterator[tuple[Callable[..., dict], list[dict]]]:
 
 
 def visitar(carpeta: Path, consulta: str, guion: str, perfil: Path) -> tuple[dict, list[str]]:
-    """Abre la página, corre ``guion`` dentro de ella y devuelve lo que contestó y los errores que dejó la consola."""
+    """Abre la página, evalúa ``guion`` dentro de ella y devuelve lo que contestó y los errores que dejó la consola."""
     with _servir(carpeta) as raiz, _chrome(perfil) as (pedir, contado):
         for dominio in ("Page", "Runtime", "Log"):
             pedir(f"{dominio}.enable")
         pedir("Page.navigate", hasta="Page.loadEventFired", url=raiz + consulta)
-        visto = pedir("Runtime.evaluate", expression=f"({guion})()", awaitPromise=True, returnByValue=True)
+        visto = pedir("Runtime.evaluate", expression=guion, awaitPromise=True, returnByValue=True)
         assert "exceptionDetails" not in visto, visto["exceptionDetails"]
         errores = [m["params"]["entry"]["text"] for m in contado
                    if m.get("method") == "Log.entryAdded" and m["params"]["entry"]["level"] == "error"]

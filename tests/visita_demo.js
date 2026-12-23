@@ -1,5 +1,5 @@
 // Corre dentro de la página (tests/test_demo.py): marca, oprime y devuelve lo que quedó a la vista.
-async () => {
+async function visitarDemo() {
   const uno = (selector, en = document) => en.querySelector(selector);
   const texto = (selector, en) => uno(selector, en).textContent;
   const tira = (id) => [
