@@ -206,4 +206,4 @@ Cómo se levanta y se rompe: [plataforma/README.md](../../plataforma/README.md).
 0004 máquina de estados por eventos · 0005 cifras control con oráculo independiente · 0006 SQLite como
 persistencia de la demo · 0007 PostgreSQL y bandeja de salida · 0008 arriendo y reenvío · 0009 objetivos y alarmas ·
 0010 dos pilas de Terraform y lo que no cubren · 0011 con la base caída, contestar que no de inmediato ·
-0012 a qué acuse se le cree.
+0012 a qué acuse se le cree · 0013 lo que necesita de AWS, y lo que un emulador no puede demostrar.

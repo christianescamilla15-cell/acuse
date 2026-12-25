@@ -18,8 +18,8 @@ updates:
     ignore:                       # la versión de Python de la imagen debe ser la que prueba el CI
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-  - package-ecosystem: terraform    # proveedores de las dos pilas (con su archivo de candado)
-    directories: [/plataforma/cluster, /plataforma/servicios]
+  - package-ecosystem: terraform    # proveedores de las cuatro pilas (con su archivo de candado)
+    directories: [/plataforma/cluster, /plataforma/servicios, /plataforma/aws/estado, /plataforma/aws/nube]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }   # no proponer versiones con menos de una semana publicadas
     groups:                       # menores y parches juntos: un PR por semana; las mayores van solas

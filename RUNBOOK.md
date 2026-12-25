@@ -151,3 +151,21 @@ una hora lo que debería durar más de medio día (14.4 horas): se atienden ahor
 
 - **Aceptar**: se está contestando 5xx. Empieza por «No se puede leer lo pendiente»: casi siempre es la base.
 - **Confirmar**: lo aceptado tarda más de 30 s en confirmarse. Empieza por «Entrega atorada».
+
+## La base en AWS
+
+Sólo aplica si se usa `plataforma/aws` (ADR 0013). Las alarmas llegan por correo y ninguna pierde pagos por sí sola: lo
+aceptado ya está escrito en dos zonas.
+
+| Alarma | Qué mirar | Qué hacer |
+|---|---|---|
+| `base-sin-disco` | Si creció de golpe o poco a poco: `SELECT pg_size_pretty(pg_database_size('acuse'))` | El disco crece solo hasta cinco veces el inicial. Si ya llegó al tope, subir `disco_bd_gb` y aplicar |
+| `base-sin-memoria` | Conexiones abiertas: `SELECT state, count(*) FROM pg_stat_activity GROUP BY 1` | Bajar `despachador.hilos`. Si ya es la carga de siempre, subir `clase_bd` en la ventana del domingo |
+| `base-disco-lento` | Si coincide con un respaldo o con un relevo de zona | Esperar a que termine. Si dura más de media hora, ver las consultas de más de un segundo en la bitácora |
+
+Las tres suenan también cuando la base deja de medirse. En ese caso, lo primero es ver si está cambiando de zona: tarda
+uno o dos minutos, y mientras tanto el servicio contesta 503 y no acepta nada que no pueda guardar.
+
+**Regresar en el tiempo.** Se restaura en una base **nueva**, nunca encima: así lo que hay sigue ahí si la hora elegida
+estaba mal. Después se compara lo aceptado contra las cuentas de los bancos (`laboratorio/cuadre.py` tiene las consultas)
+antes de mandar a nadie a la nueva.

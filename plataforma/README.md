@@ -9,6 +9,7 @@ cluster/          pila 1: el clúster (kind)
 servicios/        pila 2: todo lo que corre adentro, y sus pruebas sin clúster (pila.tftest.hcl)
 charts/           basedatos · acuse · banco
 observabilidad/   alarmas, sus pruebas y el tablero
+aws/              lo que haría falta para sacarlo de aquí: ver aws/README.md
 ```
 
 ## Levantarla
@@ -82,5 +83,5 @@ rm -f plataforma/servicios/terraform.tfstate*            # describía un clúste
 
 ## Lo que no es
 
-No es producción ni se ha aplicado en una nube. La lista de lo que falta para eso está en el
-[ADR 0010](../docs/adr/0010-dos-pilas-y-lo-que-no-cubren.md).
+No es producción ni se ha aplicado en una nube. Lo que ya está escrito para AWS está en [aws/](aws/README.md), y lo que
+falta, en el [ADR 0013](../docs/adr/0013-la-nube-en-terraform.md).

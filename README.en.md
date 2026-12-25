@@ -83,13 +83,16 @@ system that settles for “received” loses 17 of those payments. Courier loses
 | In your browser | [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app/?lang=en): choose what crashes, and when, and see who loses the payment |
 | The model, on your machine | `docker build -t acuse . && docker run --rm -p 8000:8000 acuse`: a dashboard that walks through the idea in three minutes ([script, in Spanish](docs/modelo.md#el-tablero)) |
 | The whole service | Two `terraform apply` and one command to break it: [plataforma/README.md](plataforma/README.md) |
+| What it would need from AWS | Terraform, with a rehearsal that creates and destroys it with no account and no cost: [plataforma/aws](plataforma/aws/README.md) (in Spanish) |
 
 ## What it isn't
 
 - **The banks are simulated.** They answer yes first and store later, which is exactly the behavior to survive, but they
   don't speak any real bank's format.
-- **It hasn't run in a cloud.** The lab is a four-node cluster on a single machine. What production would still need is in
-  [ADR 0010](docs/adr/0010-dos-pilas-y-lo-que-no-cubren.md).
+- **It hasn't run in a cloud.** The lab is a four-node cluster on a single machine. The AWS infrastructure is written in
+  Terraform and applied against an emulator, minus eleven pieces it doesn't support. What it would cost and what
+  production still needs is in
+  [ADR 0013](docs/adr/0013-la-nube-en-terraform.md) (in Spanish).
 - **It doesn't identify the client.** The bank's acknowledgment is signed; whoever requests the payment isn't
   authenticated yet.
 - **Delivery is at least once.** Not crediting twice depends on the bank honoring the key. A bank that ignores it can
@@ -97,7 +100,7 @@ system that settles for “received” loses 17 of those payments. Courier loses
 
 ## How it's tested
 
-[148 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
+[151 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
 
 | | |
 |---|---|

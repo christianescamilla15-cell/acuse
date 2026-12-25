@@ -1,6 +1,7 @@
 # ADR 0010 · Dos pilas de Terraform, y lo que no cubren
 
 - Estado: aceptada · Fecha: 2026-12-23
+- Después: la mitad de infraestructura de la lista de abajo ya está escrita, en el [ADR 0013](0013-la-nube-en-terraform.md)
 
 ## Contexto
 El servicio se tiene que poder levantar desde cero con lo que hay en este repositorio, romper y volver a levantar. En una
