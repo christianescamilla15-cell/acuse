@@ -2,5 +2,5 @@
 -r requirements.txt
 pytest==9.2.0
 pytest-cov==7.1.0
-schemathesis==4.34.2   # contrato contra la app en proceso, generado desde el OpenAPI
-ruff==0.17.6
+schemathesis==4.36.3   # contrato contra la app en proceso, generado desde el OpenAPI
+ruff==0.17.8
