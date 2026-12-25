@@ -80,20 +80,22 @@ seguidas. Un sistema que se conforma con «recibido» pierde 17 de esos pagos. C
 | En el navegador | [ch-demo-acuse.vercel.app](https://ch-demo-acuse.vercel.app/?lang=es): eliges qué se cae y cuándo, y ves quién pierde el pago |
 | El modelo, en tu máquina | `docker build -t acuse . && docker run --rm -p 8000:8000 acuse`: un tablero que recorre la idea en tres minutos ([guion](docs/modelo.md#el-tablero)) |
 | El servicio completo | Dos `terraform apply` y un comando para romperlo: [plataforma/README.md](plataforma/README.md) |
+| Lo que necesitaría de AWS | Terraform, con un ensayo que lo crea y lo destruye sin cuenta ni costo: [plataforma/aws](plataforma/aws/README.md) |
 
 ## Lo que no es
 
 - **Los bancos son simulados.** Contestan que sí y guardan después, que es justo el comportamiento que hay que aguantar,
   pero no hablan el formato de ningún banco real.
-- **No ha corrido en una nube.** El laboratorio es un clúster de cuatro nodos en una sola máquina. Lo que faltaría para
-  producción está en el [ADR 0010](docs/adr/0010-dos-pilas-y-lo-que-no-cubren.md).
+- **No ha corrido en una nube.** El laboratorio es un clúster de cuatro nodos en una sola máquina. La infraestructura de
+  AWS está escrita en Terraform y se aplica contra un emulador, menos once piezas que éste no conoce. Cuánto costaría y
+  qué falta para producción está en el [ADR 0013](docs/adr/0013-la-nube-en-terraform.md).
 - **No identifica al cliente.** El acuse del banco va firmado; quien pide el pago, todavía no se autentica.
 - **Entrega al menos una vez.** Que no se abone doble depende de que el banco respete la clave. Uno que la ignore puede
   abonar dos veces, y Courier no tiene cómo impedirlo.
 
 ## Cómo está probado
 
-[148 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
+[151 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
 
 | | |
 |---|---|

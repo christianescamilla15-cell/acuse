@@ -244,3 +244,13 @@ importes ya redondeados.
 | Z18 | Lo que enseña la demo publicada es lo que hizo el servicio: sus 144 historias por emisor son las que se graban aquí, y un navegador comprueba que en la página se ve cada una como fue y se cuenta lo mismo que en el cuadre | `tests/test_demo.py::test_las_historias_de_la_demo_son_las_que_corre_el_servicio`, `tests/test_demo.py::test_la_pagina_ensena_cada_historia_como_la_corrio_el_servicio`, `tests/test_demo.py::test_la_pagina_cuenta_lo_mismo_que_el_cuadre` |
 | Z19 | La demo dice lo mismo en español y en inglés, tiene texto para cada paso, y sus cifras son las de la corrida guardada | `tests/test_demo.py::test_la_pagina_dice_lo_mismo_en_los_dos_idiomas_y_tiene_texto_para_cada_paso`, `tests/test_demo.py::test_las_cifras_de_la_demo_son_las_de_la_corrida_guardada` |
 | Z20 | La demo nunca se queda en blanco: con un idioma que no existe abre en uno que sí, y si no puede cargar sus historias lo dice | `tests/test_demo.py::test_un_idioma_que_no_existe_no_deja_la_pagina_en_blanco`, `tests/test_demo.py::test_si_faltan_las_historias_la_pagina_lo_dice` |
+
+## 17. La nube: lo que dicen los documentos · `plataforma/aws/` ([ADR 0013](adr/0013-la-nube-en-terraform.md))
+
+Lo que promete la infraestructura se prueba con Terraform, en `plataforma/aws/nube/nube.tftest.hcl`.
+
+| # | Regla | Pruebas |
+|---|---|---|
+| N1 | Cada alarma de la base dice qué hacer, en una sección del RUNBOOK que existe | `tests/test_nube.py::test_cada_alarma_de_la_base_dice_que_hacer_en_una_seccion_que_existe` |
+| N2 | Lo que el ensayo deja fuera existe en la pila, y el documento dice cuántas piezas son | `tests/test_nube.py::test_lo_que_el_ensayo_deja_fuera_existe_en_la_pila_y_esta_dicho` |
+| N3 | La tabla de costos suma, y el aviso de gasto queda arriba de ella | `tests/test_nube.py::test_la_tabla_de_costos_suma_y_el_aviso_queda_arriba` |

@@ -156,11 +156,11 @@ jobs:
           exit-code: '1'
           format: json
           output: config.json
-      - name: probar que analizó la imagen, las dos pilas y los tres charts
+      - name: probar que analizó la imagen, las cuatro pilas y los tres charts
         if: always()
         run: >-
           python3 herramientas/verificar_reportes.py config config.json
-          Dockerfile plataforma/cluster plataforma/servicios
+          Dockerfile plataforma/cluster plataforma/servicios plataforma/aws/estado plataforma/aws/nube
           rendido/acuse.yaml rendido/banco.yaml rendido/basedatos.yaml
 
   sbom:

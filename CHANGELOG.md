@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versiones [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Agregado
+- Lo que Acuse necesita de AWS (`plataforma/aws/`): red sin salida a internet más que a los bancos, PostgreSQL en dos
+  zonas, clúster privado, una identidad por proceso, llaves en Secrets Manager, respaldos que se restauran solos cada
+  semana para probarlos, y avisos, también de gasto (ADR 0013).
+- Un ensayo que lo crea y lo destruye contra un AWS emulado, menos once piezas que el emulador no conoce, y 14 sabotajes
+  que las pruebas de Terraform tienen que notar. Los dos corren en el CI.
+
 ## [1.0.0] · 2026-12-23
 
 Hasta aquí era una demostración del modelo. Ahora es también un servicio que acepta trabajos, los manda por la red y no

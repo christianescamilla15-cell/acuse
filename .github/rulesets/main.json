@@ -42,6 +42,9 @@
             "context": "plataforma sin clúster (Terraform, charts y alarmas)"
           },
           {
+            "context": "la nube en Terraform (sabotajes y ensayo sin cuenta)"
+          },
+          {
             "context": "confidencialidad (sin datos de clientes)"
           },
           {
