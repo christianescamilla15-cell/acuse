@@ -16,11 +16,11 @@ import json
 import os
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -271,7 +271,7 @@ def main() -> int:
     try:
         for _ in range(60):
             try:
-                urllib.request.urlopen(f"{EMULADOR}/moto-api/", timeout=1).close()
+                socket.create_connection(("127.0.0.1", PUERTO), timeout=1).close()
                 break
             except OSError:
                 time.sleep(0.5)

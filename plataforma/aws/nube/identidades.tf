@@ -90,6 +90,9 @@ resource "aws_iam_role_policy" "publicar" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      # Sin este permiso no se puede publicar nada, y AWS no deja limitarlo a un repositorio. Lo que da dura 12 horas y sólo
+      # abre lo que permite la regla de abajo.
+      # nosemgrep: terraform.lang.security.iam.no-iam-creds-exposure.no-iam-creds-exposure
       { Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
       {
         Effect = "Allow"
