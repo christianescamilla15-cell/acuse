@@ -42,11 +42,13 @@ spec:
           command: [python, -m, acuse.servicio, api]
           env:
             {{- include "acuse.entorno" . | nindent 12 }}
-            - {name: ACUSE_LLAVES_ACUSES, value: /llaves}
+            - {name: ACUSE_LLAVES_ACUSES, value: /llaves/bancos}
+            - {name: ACUSE_LLAVES_CLIENTES, value: /llaves/clientes}
           ports: [{name: http, containerPort: 8000}]
           volumeMounts:
             - {name: rutas, mountPath: /config, readOnly: true}
-            - {name: llaves, mountPath: /llaves, readOnly: true}
+            - {name: llaves-acuses, mountPath: /llaves/bancos, readOnly: true}
+            - {name: llaves-clientes, mountPath: /llaves/clientes, readOnly: true}
           startupProbe:
             httpGet: {path: /lista, port: http}
             periodSeconds: 2
@@ -69,8 +71,10 @@ spec:
       volumes:
         - name: rutas
           configMap: {name: acuse-rutas}
-        - name: llaves
+        - name: llaves-acuses
           secret: {secretName: {{ .Values.llavesAcuses.secreto }}}
+        - name: llaves-clientes
+          secret: {secretName: {{ .Values.llavesClientes.secreto }}}
 ---
 apiVersion: v1
 kind: Service

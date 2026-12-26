@@ -64,7 +64,7 @@ cambio en ese dato pasaría sin que el ensayo lo note.
 | Sigue faltando | Por qué |
 |---|---|
 | Instalar el servicio ahí | La pila `servicios` todavía crea su base dentro del clúster y recibe las llaves por variable |
-| Entrada con nombre, TLS e identidad de quien pide | Es una decisión del servicio, no sólo de red |
+| Entrada con nombre y TLS | Depende del dominio de cada quien. Quien pide ya se identifica ([ADR 0014](0014-quien-pide-un-pago.md)) |
 | Quién despliega | El clúster no se ve desde internet, así que GitHub no puede. Aquí sí pondría Argo CD o Flux, desde adentro |
 | Crecer solo con la carga | Los nodos tienen mínimo y máximo, pero nadie los mueve |
 | Lo de toda la cuenta: CloudTrail, GuardDuty, permisos máximos | Es de la organización, no de un servicio |

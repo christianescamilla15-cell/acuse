@@ -73,6 +73,7 @@ def test_un_desenlace_de_antes_no_cuenta(reloj):
 def test_con_la_base_caida_la_api_no_pone_a_esperar_a_nadie(reloj, monkeypatch):
     with Escena() as escena:
         api = TestClient(crear_app(escena.fabrica, ajustes(), reloj=escena.reloj, corte=Cortacircuitos(0.5, reloj)))
+        api.auth = escena.api.auth
         preguntas, de_verdad = [], libro.aceptar
 
         def sin_primaria(*_):

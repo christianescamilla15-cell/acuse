@@ -8,18 +8,49 @@ Corre sobre ASGI (sin red ni servidor). Cada caso parte del escenario sembrado.
 """
 from __future__ import annotations
 
+import time
+
 import schemathesis
 from hypothesis import HealthCheck, settings
 from schemathesis.checks import CHECKS
 
 from acuse.api.app import app
 from acuse.servicio.api import crear_app
+from acuse.servicio.firma import de_peticion, firmar
 
 from apoyo import nueva_bd
-from apoyo_servicio import ajustes
+from apoyo_servicio import CLIENTES, ajustes
 
 esquema = schemathesis.openapi.from_asgi("/openapi.json", app)
-esquema_servicio = schemathesis.openapi.from_asgi("/openapi.json", crear_app(nueva_bd(), ajustes()))
+
+
+class Firmado:
+    """La app del servicio detrás de un cliente que firma lo que no venga firmado. Sin esto todo terminaría en 401 y
+    las pruebas no pasarían de la puerta. Lo que Schemathesis firme a su manera llega como lo mandó."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and not any(k == b"acuse-firma" for k, _ in scope["headers"]):
+            cuerpo, sigue = b"", True
+            while sigue:
+                mensaje = await receive()
+                cuerpo, sigue = cuerpo + mensaje.get("body", b""), mensaje.get("more_body", False)
+            encabezados = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
+            quien = "operacion" if scope["path"].endswith(("/reintento", "/cierre")) else "tienda"
+            contenido = de_peticion(scope["method"], scope["path"], encabezados.get("idempotency-key", ""), cuerpo)
+            scope["headers"] = [*(h for h in scope["headers"] if h[0] != b"acuse-cliente"),
+                                (b"acuse-cliente", quien.encode()),
+                                (b"acuse-firma", firmar(CLIENTES[quien][0], contenido, time.time()).encode())]
+            entero = iter([{"type": "http.request", "body": cuerpo, "more_body": False}])
+
+            async def receive():
+                return next(entero, {"type": "http.disconnect"})
+        await self.app(scope, receive, send)
+
+
+esquema_servicio = schemathesis.openapi.from_asgi("/openapi.json", Firmado(crear_app(nueva_bd(), ajustes())))
 
 
 @esquema.parametrize()

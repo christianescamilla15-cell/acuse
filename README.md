@@ -56,8 +56,8 @@ antes de que se corrigieran:
 
 ## Cómo funciona
 
-1. **Aceptar.** El pago y su pendiente se escriben en una sola transacción, en dos nodos de PostgreSQL, antes de contestar
-   202. La clave del cliente hace que repetir la petición no cree otro pago.
+1. **Aceptar.** Cada cliente firma lo que pide con su propia llave. El pago y su pendiente se escriben en una sola
+   transacción, en dos nodos de PostgreSQL, antes de contestar 202. La clave de cada pago hace que repetirlo no cree otro.
 2. **Mandar.** Cada banco tiene dos despachadores propios. Toman prestado un lote por 20 segundos; si uno se muere, el
    préstamo vence y otro lo toma. Mientras mandan no dejan nada bloqueado en la base.
 3. **Confirmar.** El banco guarda y avisa con un acuse firmado con su propia llave, que trae la huella de lo que guardó. Si
@@ -65,7 +65,7 @@ antes de que se corrigieran:
 4. **Vigilar.** Las alarmas miran la edad de lo pendiente, lo que el banco dice que guardó y el presupuesto de errores.
    Cada una se prueba haciéndola sonar.
 
-[Diagramas y capas](docs/arquitectura/README.md#6-el-servicio) · [Doce decisiones, con lo que costó cada
+[Diagramas y capas](docs/arquitectura/README.md#6-el-servicio) · [Catorce decisiones, con lo que costó cada
 una](docs/adr/) · [Qué hacer cuando suena](RUNBOOK.md#el-servicio-en-kubernetes)
 
 ## Pruébalo
@@ -85,17 +85,20 @@ seguidas. Un sistema que se conforma con «recibido» pierde 17 de esos pagos. C
 ## Lo que no es
 
 - **Los bancos son simulados.** Contestan que sí y guardan después, que es justo el comportamiento que hay que aguantar,
-  pero no hablan el formato de ningún banco real.
+  pero no hablan el formato de ningún banco real. Conectar uno pide un contrato con él, sus credenciales y su ambiente de
+  pruebas.
 - **No ha corrido en una nube.** El laboratorio es un clúster de cuatro nodos en una sola máquina. La infraestructura de
   AWS está escrita en Terraform y se aplica contra un emulador, menos once piezas que éste no conoce. Cuánto costaría y
   qué falta para producción está en el [ADR 0013](docs/adr/0013-la-nube-en-terraform.md).
-- **No identifica al cliente.** El acuse del banco va firmado; quien pide el pago, todavía no se autentica.
+- **Sabe qué sistema pide, no qué persona.** Quien reabre o cierra un pago apartado escribe su nombre, y nadie lo
+  comprueba. Tampoco limita cuánto pide cada cliente ni cifra la entrada: eso va delante de él
+  ([ADR 0014](docs/adr/0014-quien-pide-un-pago.md)).
 - **Entrega al menos una vez.** Que no se abone doble depende de que el banco respete la clave. Uno que la ignore puede
   abonar dos veces, y Courier no tiene cómo impedirlo.
 
 ## Cómo está probado
 
-[151 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
+[160 reglas, cada una con su prueba](docs/reglas.md); una prueba revisa que no falte ninguna.
 
 | | |
 |---|---|

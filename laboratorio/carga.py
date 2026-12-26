@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import csv
 import json
+import os
 import random
 import sys
 import time
@@ -23,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx2
+
+from laboratorio.cliente import Firmante
 
 BUENAS = {"200", "202", "422"}
 PACIENCIA_S = 120            # cuánto insiste un cliente con el mismo pago antes de darse por vencido
@@ -138,11 +141,11 @@ def resumen(b: Bitacora, por_segundo: float, segundos: int) -> dict:
     }
 
 
-async def correr(url: str, por_segundo: float, segundos: int, semilla: int) -> Bitacora:
+async def correr(url: str, firmante: Firmante, por_segundo: float, segundos: int, semilla: int) -> Bitacora:
     b = Bitacora()
     limites = httpx2.Limits(max_connections=200, max_keepalive_connections=50)
     paciencia = httpx2.Timeout(4, connect=2, pool=30)
-    async with httpx2.AsyncClient(base_url=url, limits=limites, timeout=paciencia) as cliente:
+    async with httpx2.AsyncClient(base_url=url, auth=firmante, limits=limites, timeout=paciencia) as cliente:
         b.arranque = time.monotonic()
         await asyncio.gather(*(
             un_pago(cliente, b, pago, pago.n / por_segundo) for pago in pagos(int(por_segundo * segundos), semilla)))
@@ -155,11 +158,13 @@ def main() -> int:
     a.add_argument("--por-segundo", type=float, default=40)
     a.add_argument("--segundos", type=int, default=60)
     a.add_argument("--semilla", type=int, default=2026)
+    a.add_argument("--cliente", default="tienda", help="con su llave en TF_VAR_llaves_clientes")
     a.add_argument("--salida", type=Path, required=True)
     o = a.parse_args()
+    firmante = Firmante(o.cliente, json.loads(os.environ["TF_VAR_llaves_clientes"])[o.cliente].encode())
     o.salida.mkdir(parents=True, exist_ok=True)
     (o.salida / "arranque.txt").write_text(f"{time.time():.3f}\n", encoding="utf-8")
-    b = asyncio.run(correr(o.url, o.por_segundo, o.segundos, o.semilla))
+    b = asyncio.run(correr(o.url, firmante, o.por_segundo, o.segundos, o.semilla))
     with (o.salida / "cliente.csv").open("w", newline="", encoding="utf-8") as f:
         escritor = csv.DictWriter(f, COLUMNAS)
         escritor.writeheader()

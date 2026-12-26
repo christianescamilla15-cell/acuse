@@ -76,9 +76,9 @@ def ronda(escena: Escena, despachador: str = "no", banco: str = "no", *, confiad
         if banco == "tras guardar":
             pasos.append("muere_guardar" if guardo else "muere_vacio")
         else:
-            escena.banco.cliente = linea = Linea(escena.api, se_corta=banco != "no")
+            escena.banco.cliente = linea = Linea(escena.sin_firma, se_corta=banco != "no")
             escena.banco.avisar()
-            escena.banco.cliente = escena.api
+            escena.banco.cliente = escena.sin_firma
             pasos += [linea.respuesta] * bool(linea.respuesta)
             if linea.se_corta:
                 pasos.append("muere_avisar" if linea.respuesta else "muere_vacio")

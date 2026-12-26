@@ -10,11 +10,11 @@ from sqlalchemy.exc import TimeoutError as PoolAgotado
 
 from acuse.cifras import hash_fila, normalizar_importe
 from acuse.servicio.api import crear_app
-from acuse.servicio.firma import TOLERANCIA_S, FirmaInvalida, firmar, verificar
+from acuse.servicio.firma import TOLERANCIA_S, FirmaInvalida, de_peticion, firmar, verificar
 from acuse.servicio.mensajes import Desenlace, RespuestaAcuse
 from laboratorio.banco import huella
 
-from apoyo_servicio import LLAVE, LLAVES, Escena, ajustes, mandar, pedido
+from apoyo_servicio import CLIENTES, LLAVE, LLAVES, Escena, ajustes, mandar, pedido
 
 TRABAJO = {"referencia": "LIQ-0001", "importe": "1520.75", "moneda": "MXN", "atributos": {"destino": "NORTE"}}
 
@@ -25,15 +25,16 @@ def escena():
         yield escena
 
 
-def pedir(escena, cuerpo=None, clave="clave-0001"):
-    return escena.api.post("/v1/trabajos", json={**TRABAJO, **(cuerpo or {})}, headers={"Idempotency-Key": clave})
+def pedir(escena, cuerpo=None, clave="clave-0001", como=None):
+    api = escena.como(como) if como else escena.api
+    return api.post("/v1/trabajos", json={**TRABAJO, **(cuerpo or {})}, headers={"Idempotency-Key": clave})
 
 
 def acusar(escena, entrega, *, receptor="banco-norte", llave=LLAVE, suma=pedido().huella, atraso_s=0.0):
     cuerpo = json.dumps({"receptor": receptor, "acuses": [{"entrega": entrega, "huella": suma}]}).encode()
     firma = firmar(llave, cuerpo, escena.reloj().timestamp() - atraso_s)
-    return escena.api.post("/v1/acuses", content=cuerpo,
-                           headers={"Acuse-Firma": firma, "Content-Type": "application/json"})
+    return escena.sin_firma.post("/v1/acuses", content=cuerpo,
+                                 headers={"Acuse-Firma": firma, "Content-Type": "application/json"})
 
 
 def test_aceptar_es_202_y_repetir_es_200_con_la_misma_entrega(escena):
@@ -121,7 +122,7 @@ def test_solo_quien_tiene_la_llave_puede_acusar(escena):
     assert acusar(escena, entrega, llave=b"una-llave-que-nadie-dio-de-32-bytes").status_code == 401
     assert acusar(escena, entrega, atraso_s=TOLERANCIA_S + 5).status_code == 401, "una petición vieja no se repite"
     lote = {"receptor": "x", "acuses": [{"entrega": entrega, "huella": "0" * 64}]}
-    sin_firma = escena.api.post("/v1/acuses", json=lote)
+    sin_firma = escena.sin_firma.post("/v1/acuses", json=lote)
     assert (sin_firma.status_code, sin_firma.json()["error"]) == (401, "firma_invalida")
     assert acusar(escena, entrega).json() == [{"entrega": entrega, "respuesta": RespuestaAcuse.AUN_NO_ENVIADA.value}]
 
@@ -129,7 +130,7 @@ def test_solo_quien_tiene_la_llave_puede_acusar(escena):
 def test_un_banco_no_puede_hacerse_pasar_por_otro_ni_confirmar_lo_ajeno(escena):
     entrega = pedir(escena).json()["entrega"]                            # va para banco-norte
     mandar(escena.fabrica, escena.reloj)
-    del_sur = {"llave": LLAVES["banco-sur"]}
+    del_sur = {"llave": LLAVES["banco-sur"][0]}
     assert acusar(escena, entrega, receptor="banco-norte", **del_sur).status_code == 401, "dice ser quien no es"
     assert acusar(escena, entrega, receptor="banco-este", **del_sur).status_code == 401, "nadie lo conoce"
     ajeno = acusar(escena, entrega, receptor="banco-sur", **del_sur)
@@ -140,14 +141,15 @@ def test_un_banco_no_puede_hacerse_pasar_por_otro_ni_confirmar_lo_ajeno(escena):
 
 def test_la_firma_cubre_el_cuerpo_y_la_hora():
     firma = firmar(LLAVE, b"cuerpo", 1000)
-    verificar(LLAVE, b"cuerpo", firma, 1000 + TOLERANCIA_S)
-    for cuerpo, encabezado, momento, llave in (
-        (b"cuerpo!", firma, 1000, LLAVE), (b"cuerpo", firma.replace("t=1000", "t=1001"), 1000, LLAVE),
-        (b"cuerpo", firma, 1000 + TOLERANCIA_S + 1, LLAVE), (b"cuerpo", None, 1000, LLAVE),
-        (b"cuerpo", "v1=x", 1000, LLAVE), (b"cuerpo", firma, 1000, b""),
+    verificar([LLAVE], b"cuerpo", firma, 1000 + TOLERANCIA_S)
+    verificar([b"la-nueva", LLAVE], b"cuerpo", firma, 1000)
+    for cuerpo, encabezado, momento, llaves in (
+        (b"cuerpo!", firma, 1000, [LLAVE]), (b"cuerpo", firma.replace("t=1000", "t=1001"), 1000, [LLAVE]),
+        (b"cuerpo", firma, 1000 + TOLERANCIA_S + 1, [LLAVE]), (b"cuerpo", None, 1000, [LLAVE]),
+        (b"cuerpo", "v1=x", 1000, [LLAVE]), (b"cuerpo", firma, 1000, []),
     ):
         with pytest.raises(FirmaInvalida):
-            verificar(llave, cuerpo, encabezado, momento)
+            verificar(llaves, cuerpo, encabezado, momento)
 
 
 @pytest.mark.parametrize("referencia, importe, moneda", [
@@ -157,6 +159,69 @@ def test_la_firma_cubre_el_cuerpo_y_la_hora():
 def test_acuse_y_banco_calculan_la_misma_huella_por_separado(referencia, importe, moneda):
     centavos = int(importe.replace(".", ""))
     assert huella(referencia, centavos, moneda) == hash_fila(referencia, normalizar_importe(importe), moneda)
+
+
+# ------------------------------------------------------------------------------------------------- quién es el cliente
+
+
+def test_nadie_pide_ni_consulta_ni_opera_sin_firmar(escena):
+    entrega = pedir(escena).json()["entrega"]
+    una = f"/v1/entregas/{entrega}"
+    for metodo, ruta, cuerpo in (
+        ("POST", "/v1/trabajos", TRABAJO), ("GET", una, None), ("POST", f"{una}/reintento", {"actor": "ana"}),
+        ("POST", f"{una}/cierre", {"actor": "ana", "motivo": "prisa"}),
+    ):
+        r = escena.sin_firma.request(metodo, ruta, json=cuerpo, headers={"Idempotency-Key": "clave-0002"})
+        assert (r.status_code, r.json()["error"]) == (401, "no_identificado"), ruta
+    with escena.fabrica() as ses:
+        assert ses.connection().exec_driver_sql("SELECT count(*) FROM entregas").scalar() == 1
+
+
+@pytest.mark.parametrize("cambio", [
+    {"metodo": "PUT"}, {"ruta": "/v1/trabajos/"}, {"clave": "clave-0002"}, {"cuerpo": b"{}"}, {"quien": "nomina"},
+    {"quien": "nadie"}, {"atraso_s": TOLERANCIA_S + 5}, {},
+])
+def test_la_firma_del_cliente_cubre_todo_lo_que_decide_un_pago(escena, cambio):
+    """Se firma una cosa y se manda otra. Sin la clave adentro, quien viera pasar un pago podría pedirlo dos veces."""
+    cuerpo = json.dumps(TRABAJO).encode()
+    firmado = {"metodo": "POST", "ruta": "/v1/trabajos", "clave": "clave-0001", "cuerpo": cuerpo}
+    firmado |= {k: v for k, v in cambio.items() if k in firmado}
+    momento = escena.reloj().timestamp() - cambio.get("atraso_s", 0)
+    r = escena.sin_firma.post("/v1/trabajos", content=cuerpo, headers={
+        "Content-Type": "application/json", "Idempotency-Key": "clave-0001",
+        "Acuse-Cliente": cambio.get("quien", "tienda"),
+        "Acuse-Firma": firmar(CLIENTES["tienda"][0], de_peticion(**firmado), momento)})
+    assert r.status_code == (401 if cambio else 202), r.text
+
+
+def test_cada_cliente_ve_solo_lo_suyo_y_operacion_ve_todo(escena):
+    entrega = pedir(escena).json()["entrega"]
+    una = f"/v1/entregas/{entrega}"
+    vista = escena.api.get(una).json()
+    assert vista["cliente"] == vista["historia"][0]["actor"] == "tienda"
+    ajena, inexistente = escena.como("nomina").get(una), escena.como("nomina").get(f"/v1/entregas/{'0' * 32}")
+    assert (ajena.status_code, ajena.json()["error"]) == (inexistente.status_code, inexistente.json()["error"])
+    assert ajena.status_code == 404, "ni siquiera se le dice que existe"
+    assert escena.como("operacion").get(una).status_code == 200
+
+
+def test_la_clave_de_otro_cliente_no_devuelve_ni_cuenta_su_pago(escena):
+    entrega = pedir(escena).json()["entrega"]
+    r = escena.como("nomina").post("/v1/trabajos", json=TRABAJO, headers={"Idempotency-Key": "clave-0001"})
+    assert (r.status_code, r.json()["error"]) == (422, "clave_reusada")
+    assert entrega not in r.text and TRABAJO["referencia"] not in r.text
+
+
+def test_pedir_pagos_y_operarlos_son_dos_llaves_distintas(escena):
+    entrega = pedir(escena).json()["entrega"]
+    mandar(escena.fabrica, escena.reloj, Desenlace.RECHAZO)
+    negadas = [
+        pedir(escena, clave="clave-0002", como="operacion"),
+        escena.api.post(f"/v1/entregas/{entrega}/reintento", json={"actor": "ana"}),
+        escena.api.post(f"/v1/entregas/{entrega}/cierre", json={"actor": "ana", "motivo": "prisa"}),
+    ]
+    assert [(r.status_code, r.json()["error"]) for r in negadas] == [(403, "no_le_toca")] * 3
+    assert escena.api.get(f"/v1/entregas/{entrega}").json()["apartada"] is True, "nadie la movió"
 
 
 # ----------------------------------------------------------------------------------------------- consultar y operar
@@ -170,7 +235,7 @@ def test_una_entrega_se_explica_sola(escena):
     assert escena.api.get(f"/v1/entregas/{'0' * 32}").status_code == 404
     assert escena.api.get("/v1/entregas/no%00es%20un%20id").status_code == 422
     for decision in ("reintento", "cierre"):
-        r = escena.api.post(f"/v1/entregas/{entrega}/{decision}", json={"actor": "ana"} | (
+        r = escena.como("operacion").post(f"/v1/entregas/{entrega}/{decision}", json={"actor": "ana"} | (
             {"motivo": "prisa"} if decision == "cierre" else {}))
         assert (r.status_code, r.json()["error"]) == (409, "no_apartada"), "todavía se está intentando"
 
@@ -180,10 +245,11 @@ def test_lo_apartado_lo_reabre_o_lo_cierra_una_persona_y_queda_escrito(escena):
     ver, reabrir, cerrar = (f"/v1/entregas/{entrega}{x}" for x in ("", "/reintento", "/cierre"))
     mandar(escena.fabrica, escena.reloj, Desenlace.RECHAZO)
     assert escena.api.get(ver).json()["apartada"] is True
-    assert escena.api.post(reabrir, json={"actor": "ana"}).status_code == 202
+    operacion = escena.como("operacion")
+    assert operacion.post(reabrir, json={"actor": "ana"}).status_code == 202
     mandar(escena.fabrica, escena.reloj, Desenlace.RECHAZO)
-    assert escena.api.post(cerrar, json={"actor": "ana"}).status_code == 422, "sin motivo no se cierra"
-    assert escena.api.post(cerrar, json={"actor": "ana", "motivo": "la cuenta ya no existe"}).status_code == 200
+    assert operacion.post(cerrar, json={"actor": "ana"}).status_code == 422, "sin motivo no se cierra"
+    assert operacion.post(cerrar, json={"actor": "ana", "motivo": "la cuenta ya no existe"}).status_code == 200
     r = escena.api.get(ver).json()
     assert (r["estado"], r["entregado"], r["apartada"]) == ("FALLIDO", False, False)
     assert [(e["tipo"], e["actor"]) for e in r["historia"]][-1] == ("cerrado", "ana")

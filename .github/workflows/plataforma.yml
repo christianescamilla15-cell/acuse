@@ -77,13 +77,16 @@ jobs:
             echo "TF_VAR_kubeconfig=$kubeconfig"
             echo "TF_VAR_contexto=$(terraform -chdir=plataforma/cluster output -raw contexto)"
           } >> "$GITHUB_ENV"
-      - name: una llave por banco, hechas para esta corrida
+      - name: una llave por banco y por cliente, hechas para esta corrida
         run: |
-          norte="$(openssl rand -hex 32)"
-          sur="$(openssl rand -hex 32)"
-          echo "::add-mask::$norte"
-          echo "::add-mask::$sur"
-          echo "TF_VAR_llaves_acuses={\"banco-norte\": \"$norte\", \"banco-sur\": \"$sur\"}" >> "$GITHUB_ENV"
+          for quien in norte sur tienda operacion; do
+            declare "$quien=$(openssl rand -hex 32)"
+            echo "::add-mask::${!quien}"
+          done
+          {
+            echo "TF_VAR_llaves_acuses={\"banco-norte\": \"$norte\", \"banco-sur\": \"$sur\"}"
+            echo "TF_VAR_llaves_clientes={\"tienda\": \"$tienda\", \"operacion\": \"$operacion\"}"
+          } >> "$GITHUB_ENV"
       - name: pila 2 · todo lo de adentro
         run: |
           terraform -chdir=plataforma/servicios init -lockfile=readonly

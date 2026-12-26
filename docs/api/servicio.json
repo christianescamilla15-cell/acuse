@@ -26,6 +26,42 @@
               "title": "Idempotency-Key"
             },
             "description": "La elige el cliente, una por trabajo. Repetirla con el mismo contenido no duplica nada."
+          },
+          {
+            "name": "Acuse-Cliente",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Quién pide.",
+              "title": "Acuse-Cliente"
+            },
+            "description": "Quién pide."
+          },
+          {
+            "name": "Acuse-Firma",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío.",
+              "title": "Acuse-Firma"
+            },
+            "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío."
           }
         ],
         "requestBody": {
@@ -69,6 +105,16 @@
               }
             }
           },
+          "401": {
+            "description": "La firma no es de quien dice ser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "422": {
             "description": "La petición no se puede aceptar así. No se guardó nada.",
             "content": {
@@ -81,6 +127,16 @@
           },
           "503": {
             "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Se sabe quién es, y esto no le toca.",
             "content": {
               "application/json": {
                 "schema": {
@@ -143,8 +199,8 @@
               }
             }
           },
-          "401": {
-            "description": "La firma no es del receptor.",
+          "400": {
+            "description": "El cuerpo no es JSON legible.",
             "content": {
               "application/json": {
                 "schema": {
@@ -153,8 +209,8 @@
               }
             }
           },
-          "400": {
-            "description": "El cuerpo no es JSON legible.",
+          "401": {
+            "description": "La firma no es de quien dice ser.",
             "content": {
               "application/json": {
                 "schema": {
@@ -192,7 +248,7 @@
           "entregas"
         ],
         "summary": "Consultar una entrega y su historia",
-        "description": "El estado de hoy y la secuencia completa: con eso se explica cualquier entrega sin abrir la base.",
+        "description": "El estado de hoy y la secuencia completa: con eso se explica cualquier entrega sin abrir la base.\n\nCada cliente ve sólo las suyas, y operación, todas.",
         "operationId": "consultar_v1_entregas__entrega__get",
         "parameters": [
           {
@@ -206,6 +262,42 @@
               "title": "Entrega"
             },
             "description": "El que devolvió `POST /v1/trabajos`."
+          },
+          {
+            "name": "Acuse-Cliente",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Quién pide.",
+              "title": "Acuse-Cliente"
+            },
+            "description": "Quién pide."
+          },
+          {
+            "name": "Acuse-Firma",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío.",
+              "title": "Acuse-Firma"
+            },
+            "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío."
           }
         ],
         "responses": {
@@ -220,7 +312,17 @@
             }
           },
           "404": {
-            "description": "No existe.",
+            "description": "No existe, o la pidió otro cliente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "La firma no es de quien dice ser.",
             "content": {
               "application/json": {
                 "schema": {
@@ -272,6 +374,42 @@
               "title": "Entrega"
             },
             "description": "El que devolvió `POST /v1/trabajos`."
+          },
+          {
+            "name": "Acuse-Cliente",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Quién pide.",
+              "title": "Acuse-Cliente"
+            },
+            "description": "Quién pide."
+          },
+          {
+            "name": "Acuse-Firma",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío.",
+              "title": "Acuse-Firma"
+            },
+            "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío."
           }
         ],
         "requestBody": {
@@ -319,6 +457,16 @@
               }
             }
           },
+          "401": {
+            "description": "La firma no es de quien dice ser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "422": {
             "description": "La petición no se puede aceptar así. No se guardó nada.",
             "content": {
@@ -331,6 +479,16 @@
           },
           "503": {
             "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Se sabe quién es, y esto no le toca.",
             "content": {
               "application/json": {
                 "schema": {
@@ -362,6 +520,42 @@
               "title": "Entrega"
             },
             "description": "El que devolvió `POST /v1/trabajos`."
+          },
+          {
+            "name": "Acuse-Cliente",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Quién pide.",
+              "title": "Acuse-Cliente"
+            },
+            "description": "Quién pide."
+          },
+          {
+            "name": "Acuse-Firma",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío.",
+              "title": "Acuse-Firma"
+            },
+            "description": "`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de `\"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>\"`; lo que la petición no lleve va vacío."
           }
         ],
         "requestBody": {
@@ -409,6 +603,16 @@
               }
             }
           },
+          "401": {
+            "description": "La firma no es de quien dice ser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "422": {
             "description": "La petición no se puede aceptar así. No se guardó nada.",
             "content": {
@@ -421,6 +625,16 @@
           },
           "503": {
             "description": "No se sabe si quedó: repetir con la misma clave es seguro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Se sabe quién es, y esto no le toca.",
             "content": {
               "application/json": {
                 "schema": {
@@ -513,6 +727,18 @@
             "type": "string",
             "title": "Referencia"
           },
+          "cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cliente",
+            "description": "Quién la pidió. Vacío si se aceptó antes de que los clientes se identificaran."
+          },
           "canal": {
             "type": "string",
             "title": "Canal"
@@ -598,6 +824,7 @@
         "required": [
           "entrega",
           "referencia",
+          "cliente",
           "canal",
           "importe",
           "moneda",

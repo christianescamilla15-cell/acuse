@@ -81,6 +81,16 @@ def test_la_misma_clave_con_otro_contenido_no_pasa_ni_cambia_el_original(fabrica
     assert ver(fabrica, entrega)[1].carga == pedido().carga
 
 
+def test_lo_aceptado_antes_de_que_hubiera_clientes_se_puede_repetir(fabrica, reloj):
+    """La versión anterior no anotaba quién pidió. Quien repita eso al actualizar no debe terminar con dos pagos."""
+    entrega = aceptar(fabrica, reloj)
+    assert aceptar(fabrica, reloj, pedido(cliente="tienda")) == entrega
+    de_tienda = aceptar(fabrica, reloj, pedido(2, cliente="tienda"))
+    assert aceptar(fabrica, reloj, pedido(2, cliente="tienda")) == de_tienda
+    with pytest.raises(libro.ClaveReusada):
+        aceptar(fabrica, reloj, pedido(2, cliente="nomina"))
+
+
 def test_sin_ruta_no_se_guarda_nada_y_la_clave_queda_libre(fabrica, reloj):
     with pytest.raises(SinRutaAplicable):
         aceptar(fabrica, reloj, pedido(atributos={"destino": "OESTE"}))

@@ -35,3 +35,17 @@ resource "aws_secretsmanager_secret_version" "llave_acuses" {
   secret_string_wo         = var.llaves_acuses[each.key]
   secret_string_wo_version = var.revision_llaves
 }
+
+# Todas juntas porque las lee un solo proceso: la API es la única que comprueba quién pide.
+resource "aws_secretsmanager_secret" "llaves_clientes" {
+  name                    = "${var.nombre}/clientes"
+  description             = "Con qué llave firma sus peticiones cada cliente, y operación"
+  kms_key_id              = aws_kms_key.datos.arn
+  recovery_window_in_days = var.desechable ? 0 : 30
+}
+
+resource "aws_secretsmanager_secret_version" "llaves_clientes" {
+  secret_id                = aws_secretsmanager_secret.llaves_clientes.id
+  secret_string_wo         = jsonencode(var.llaves_clientes)
+  secret_string_wo_version = var.revision_llaves
+}

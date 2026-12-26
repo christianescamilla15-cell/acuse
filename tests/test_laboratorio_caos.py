@@ -68,6 +68,7 @@ def test_una_llave_donde_no_debe_estar_se_encuentra(tmp_path, monkeypatch):
     lab = Laboratorio(str(tmp_path), tmp_path, 1, 10)
     llaves = {"banco-norte": "llave-del-norte", "banco-sur": "llave-del-sur"}
     monkeypatch.setenv("TF_VAR_llaves_acuses", json.dumps(llaves))
+    monkeypatch.setenv("TF_VAR_llaves_clientes", json.dumps({"tienda": "llave-de-la-tienda"}))
     monkeypatch.setattr(lab, "terraform", lambda *_, codigos: (0, ""))
     repartidas = {banco: {"llave": llave} for banco, llave in llaves.items()}
     monkeypatch.setattr(caos, "secreto", lambda _, banco: repartidas[banco])
@@ -81,6 +82,9 @@ def test_una_llave_donde_no_debe_estar_se_encuentra(tmp_path, monkeypatch):
     repartidas["banco-norte"]["otra"] = "llave-del-sur"
     visto = lab.revisar_terraform()
     assert (visto["alguna_llave_esta"], visto["cada_banco_tiene_solo_la_suya"]) == (True, False)
+
+    estado.write_text('{"name": "llaves-acuses", "data": "llave-de-la-tienda"}')
+    assert lab.revisar_terraform()["alguna_llave_esta"], "las de los clientes tampoco se guardan"
 
 
 def test_una_falla_que_no_sale_como_se_esperaba_se_anota_y_se_repara_antes_de_seguir(tmp_path, monkeypatch):

@@ -68,6 +68,12 @@ override_resource {
   values          = { arn = "arn:aws:secretsmanager:mx-central-1:123456789012:secret:sur" }
 }
 
+override_resource {
+  target          = aws_secretsmanager_secret.llaves_clientes
+  override_during = plan
+  values          = { arn = "arn:aws:secretsmanager:mx-central-1:123456789012:secret:clientes" }
+}
+
 variables {
   bancos = {
     banco-norte = { direcciones = ["203.0.113.10/32"] }
@@ -76,6 +82,10 @@ variables {
   llaves_acuses = {
     banco-norte = "la-llave-de-prueba-del-norte-de-mas-de-32-caracteres"
     banco-sur   = "la-llave-de-prueba-del-sur-de-mas-de-32-caracteres"
+  }
+  llaves_clientes = {
+    tienda    = "la-llave-de-prueba-de-la-tienda-de-mas-de-32-caracteres"
+    operacion = "la-llave-de-prueba-de-operacion-de-mas-de-32-caracteres"
   }
   administradores = ["arn:aws:iam::123456789012:role/plataforma"]
   correo_avisos   = "guardia@example.com"
@@ -183,8 +193,8 @@ run "cada_proceso_abre_solo_lo_suyo" {
     error_message = "El despachador puede leer algo más que su conexión a la base."
   }
   assert {
-    condition     = length(jsondecode(aws_iam_role_policy.proceso["api"].policy).Statement[0].Resource) == 3
-    error_message = "La API lee su conexión y una llave por banco: ni más ni menos."
+    condition     = length(jsondecode(aws_iam_role_policy.proceso["api"].policy).Statement[0].Resource) == 4
+    error_message = "La API lee su conexión, las llaves de los clientes y una por banco: ni más ni menos."
   }
   assert {
     condition = alltrue([

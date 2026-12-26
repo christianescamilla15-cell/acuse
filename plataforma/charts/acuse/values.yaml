@@ -22,6 +22,7 @@ despachador:
 
 baseDatos: {secreto: "", llave: uri}
 llavesAcuses: {secreto: "", revision: 1}      # un archivo por banco: quien verifica las tiene todas
+llavesClientes: {secreto: ""}                 # un archivo por cliente, y el de «operacion»; se renuevan con la misma revisión
 
 rutas:
   canales: {}
