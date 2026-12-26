@@ -55,6 +55,34 @@ variable "llaves_acuses" {
   }
 }
 
+variable "llaves_clientes" {
+  description = <<-EOT
+    La llave con la que firma sus peticiones cada quien que puede pedir pagos, por nombre, y la de «operacion», que reabre
+    y cierra lo apartado. Para cambiar una sin dejar a nadie fuera, van las dos en renglones aparte hasta que el cliente
+    use la nueva. Efímeras, como las de los bancos.
+  EOT
+  type        = map(string)
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    condition     = contains(keys(var.llaves_clientes), "operacion") && length(var.llaves_clientes) > 1
+    error_message = "Hace falta la llave de «operacion» y la de al menos un cliente."
+  }
+  validation {
+    condition = alltrue(flatten([
+      for suyas in values(var.llaves_clientes) : [for llave in split("\n", trimspace(suyas)) : length(llave) >= 32]
+    ]))
+    error_message = "Cada llave necesita al menos 32 caracteres."
+  }
+  validation {
+    condition = length(distinct(flatten([for suyas in values(var.llaves_clientes) : split("\n", trimspace(suyas))]))) == length(
+      flatten([for suyas in values(var.llaves_clientes) : split("\n", trimspace(suyas))])
+    )
+    error_message = "Hay una llave repetida: quien la tenga podría hacerse pasar por otro."
+  }
+}
+
 variable "revision_llaves" {
   description = "Súbela en uno para escribir llaves nuevas: como no se guardan, es la única señal de que cambiaron."
   type        = number

@@ -38,6 +38,8 @@ class SalidaORM(Base):
     proximo_intento: Mapped[datetime | None] = mapped_column(FechaUTC, nullable=True)
     # De quién es ahora. Quien quiera asentar un resultado tiene que traer ESTE valor.
     arriendo: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Quién la pidió. NULL en las que se aceptaron antes de que los clientes se identificaran.
+    cliente: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 __all__ = ["SalidaORM"]

@@ -63,6 +63,7 @@ CAPAS: dict[str, str] = {
     "acuse.servicio.migraciones.env": "migracion",
     "acuse.servicio.migraciones.versions": "raiz",
     "acuse.servicio.migraciones.versions.v0001_inicial": "migracion",
+    "acuse.servicio.migraciones.versions.v0002_cliente": "migracion",
     "acuse.servicio.libro": "transacciones",
     "acuse.servicio.envio": "salida",
     "acuse.servicio.medidas": "procesos",

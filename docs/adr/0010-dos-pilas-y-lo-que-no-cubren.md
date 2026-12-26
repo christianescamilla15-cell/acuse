@@ -33,7 +33,7 @@ máquina o en el CI, sin cuenta de nadie y sin costo.
 | Falta | Hoy |
 |---|---|
 | Red, clúster administrado y permisos de cada pieza | La pila 1 es kind: habría que escribir otra |
-| Entrada con nombre, TLS e identidad de quien pide | Un puerto del nodo; cualquiera que llegue puede pedir un trabajo |
+| Entrada con nombre y TLS | Un puerto del nodo, sin cifrar. Quien pide ya se identifica ([ADR 0014](0014-quien-pide-un-pago.md)) |
 | Estado remoto con candado | Estado local: sirve para una persona |
 | Las llaves en una bóveda, con rotación | Se pasan por variable |
 | Respaldos de la base y su restauración ensayada | No hay. Tres réplicas no son un respaldo: copian también los errores |

@@ -426,12 +426,13 @@ class Laboratorio:
         textos = [p.read_text(encoding="utf-8", errors="replace")
                   for p in Path(self.pila).rglob("*") if p.is_file() and "tfstate" in p.name]
         llaves = json.loads(os.environ["TF_VAR_llaves_acuses"])
+        todas = [*llaves.values(), *json.loads(os.environ["TF_VAR_llaves_clientes"]).values()]
         return {
             "sin_diferencias": codigo == 0, "diferencias": "" if codigo == 0 else plan[-1500:],
             "archivos_de_estado": len(textos),
             # Para saber que la búsqueda sí encuentra lo que busca: el nombre del secreto está; su valor, no.
             "el_nombre_del_secreto_esta": any("llaves-acuses" in t for t in textos),
-            "alguna_llave_esta": any(llave in t for t in textos for llave in llaves.values()),
+            "alguna_llave_esta": any(llave in t for t in textos for llave in todas),
             "cada_banco_tiene_solo_la_suya": all(
                 list(secreto("llave-acuses", banco).values()) == [llave] for banco, llave in llaves.items()),
         }

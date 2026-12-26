@@ -83,8 +83,9 @@ def aceptar(ses: Session, pedido: Pedido, rutas: Rutas, momento: datetime) -> Ac
         ses.add(SalidaORM(
             entrega_id=entrega.id, canal=canal.nombre, carga=pedido.carga, huella=pedido.huella,
             centavos=pedido.centavos, moneda=pedido.moneda, aceptada_en=momento, abierta=True, proximo_intento=momento,
+            cliente=pedido.cliente,
         ))
-        _anotar(ses, entrega.id, "aceptado", f"Va por «{canal.nombre}».", momento)
+        _anotar(ses, entrega.id, "aceptado", f"Va por «{canal.nombre}».", momento, pedido.cliente)
         ses.commit()
     except IntegrityError:
         ses.rollback()
@@ -111,17 +112,19 @@ def _repetida(ses: Session, pedido: Pedido, momento: datetime) -> Aceptacion | N
 
 def _ya_aceptada(ses: Session, pedido: Pedido) -> Aceptacion | None:
     fila = ses.execute(
-        select(EntregaORM, SalidaORM.carga)
+        select(EntregaORM, SalidaORM.carga, SalidaORM.cliente)
         .join(SalidaORM, SalidaORM.entrega_id == EntregaORM.id)
         .where(EntregaORM.idempotencia == pedido.clave)
     ).one_or_none()
     if fila is None:
         return None
-    entrega, carga = fila
-    if carga != pedido.carga:
+    entrega, carga, cliente = fila
+    # Si es de otro cliente se contesta lo mismo que a quien se equivoca: nadie se entera de lo que pidió el vecino. Las
+    # de antes de que hubiera clientes no tienen dueño, y repetirlas iguales sigue siendo seguro.
+    if carga != pedido.carga or cliente not in (None, pedido.cliente):
         raise ClaveReusada(
-            f"La clave «{pedido.clave}» ya se usó para «{entrega.referencia}» con otro contenido. No se cambió nada: "
-            "un trabajo distinto necesita su propia clave."
+            f"La clave «{pedido.clave}» ya se usó para otro trabajo. No se cambió nada: uno distinto necesita su "
+            "propia clave."
         )
     return Aceptacion(entrega.id, entrega.estado, entrega.canal or "", nueva=False)
 

@@ -20,11 +20,16 @@ from acuse.servicio.api import crear_app
 from acuse.servicio.envio import Mensajero
 from acuse.servicio.mensajes import Desenlace, Pedido, Resultado
 from laboratorio import banco as laboratorio_banco
+from laboratorio.cliente import Firmante
 
 from apoyo import nueva_bd
 
 LLAVE = b"llave-de-prueba-con-mas-de-32-bytes!!"
-LLAVES = {"banco-norte": LLAVE, "banco-sur": b"otra-llave-de-prueba-con-mas-de-32-bytes"}
+LLAVES = {"banco-norte": (LLAVE,), "banco-sur": (b"otra-llave-de-prueba-con-mas-de-32-bytes",)}
+CLIENTES = {
+    "tienda": (b"la-llave-de-la-tienda-de-mas-de-32-bytes",), "nomina": (b"la-llave-de-la-nomina-de-mas-de-32-bytes",),
+    "operacion": (b"la-llave-de-operacion-de-mas-de-32-bytes",),
+}
 PLAZO_S = 10
 RUTAS = Rutas.desde_json(json.dumps({
     "canales": {
@@ -53,7 +58,9 @@ class Reloj:
 
 
 def ajustes(**cambios) -> Ajustes:
-    return Ajustes(**{"bd": "sqlite://", "rutas": RUTAS, "llaves_acuses": LLAVES, "quien": "prueba", **cambios})
+    return Ajustes(**{
+        "bd": "sqlite://", "rutas": RUTAS, "llaves_acuses": LLAVES, "llaves_clientes": CLIENTES, "quien": "prueba",
+        **cambios})
 
 
 def pedido(n: int = 1, **cambios) -> Pedido:
@@ -92,20 +99,29 @@ class Escena:
         self.reloj = Reloj()
         self.fabrica = nueva_bd()
         self.ajustes = ajustes()
-        self.api = TestClient(crear_app(self.fabrica, self.ajustes, reloj=self.reloj))
+        self.sin_firma = TestClient(crear_app(self.fabrica, self.ajustes, reloj=self.reloj))
+        self.api = self.como("tienda")
         engine = crear_engine("sqlite+pysqlite:///:memory:")
         laboratorio_banco.Base.metadata.create_all(engine)
         self.banco = laboratorio_banco.Banco(
-            "banco-norte", engine, self.api, "/v1/acuses", LLAVE, reloj=self.reloj)
+            "banco-norte", engine, self.sin_firma, "/v1/acuses", LLAVE, reloj=self.reloj)
         self.mensajero = Mensajero(httpx2.Client(transport=httpx2.MockTransport(self._al_banco)), RUTAS, self.reloj)
         self.el_banco_contesta_tarde = False
 
     def __enter__(self) -> Escena:
-        self.api.__enter__()        # un solo ciclo de eventos para toda la escena: sin esto se crea uno por petición
+        self.sin_firma.__enter__()  # un solo ciclo de eventos para toda la escena: sin esto se crea uno por petición
+        self.api.portal = self.sin_firma.portal
         return self
 
     def __exit__(self, *error) -> None:
-        self.api.__exit__(*error)
+        self.sin_firma.__exit__(*error)
+
+    def como(self, quien: str) -> TestClient:
+        """Un cliente HTTP que firma como ``quien``."""
+        cliente = TestClient(self.sin_firma.app)
+        cliente.auth = Firmante(quien, CLIENTES[quien][0], lambda: self.reloj().timestamp())
+        cliente.portal = getattr(self.sin_firma, "portal", None)
+        return cliente
 
     def _al_banco(self, peticion: httpx2.Request) -> httpx2.Response:
         motivo = self.banco.recibir(

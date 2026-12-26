@@ -214,7 +214,7 @@ importes ya redondeados.
 | Q2 | Un acuse repetido no cambia quién ni cuándo | `tests/test_servicio_libro.py::test_un_acuse_repetido_no_cambia_quien_ni_cuando` |
 | Q3 | Un acuse que se adelanta al asiento se pide de nuevo; uno tardío queda escrito y lo cierra el reenvío | `tests/test_servicio_libro.py::test_un_acuse_que_se_adelanta_al_asiento_se_repite_y_entra`, `tests/test_servicio_libro.py::test_un_acuse_tardio_queda_escrito_y_lo_cierra_el_reenvio` |
 | Q4 | Un acuse de algo que nadie mandó queda en la bitácora | `tests/test_servicio_libro.py::test_un_acuse_de_algo_que_nadie_mando_queda_en_la_bitacora` |
-| Q5 | Cada receptor firma con su propia llave: la firma cubre el cuerpo y la hora, y caduca | `tests/test_servicio_ajustes.py::test_cada_receptor_necesita_su_propia_llave`, `tests/test_servicio_api.py::test_solo_quien_tiene_la_llave_puede_acusar`, `tests/test_servicio_api.py::test_la_firma_cubre_el_cuerpo_y_la_hora` |
+| Q5 | Cada receptor firma con su propia llave: la firma cubre el cuerpo y la hora, y caduca | `tests/test_servicio_ajustes.py::test_cada_quien_necesita_su_propia_llave`, `tests/test_servicio_api.py::test_solo_quien_tiene_la_llave_puede_acusar`, `tests/test_servicio_api.py::test_la_firma_cubre_el_cuerpo_y_la_hora` |
 | Q6 | Acuse y el banco calculan la huella por separado y les da lo mismo | `tests/test_servicio_api.py::test_acuse_y_banco_calculan_la_misma_huella_por_separado` |
 | Q7 | Despachar y acusar a la vez sobre las mismas filas no se bloquea y cierra cada entrega una vez | `tests/test_servicio_postgres.py::test_despachar_y_acusar_a_la_vez_termina_sin_bloqueos_y_con_una_de_cada` |
 | Q8 | Un acuse vale aunque al mandar no se haya oído la respuesta, también sobre lo apartado; si una persona ya lo había cerrado, queda avisado ([ADR 0012](adr/0012-a-que-acuse-se-le-cree.md)) | `tests/test_servicio_libro.py::test_un_acuse_vale_aunque_al_mandar_no_se_haya_oido_la_respuesta`, `tests/test_servicio_libro.py::test_un_acuse_cierra_lo_apartado_y_avisa_si_alguien_ya_lo_habia_cerrado`, `tests/test_servicio_muertes.py::test_un_banco_que_siempre_contesta_tarde_tambien_cierra_sus_pagos` |
@@ -254,3 +254,17 @@ Lo que promete la infraestructura se prueba con Terraform, en `plataforma/aws/nu
 | N1 | Cada alarma de la base dice qué hacer, en una sección del RUNBOOK que existe | `tests/test_nube.py::test_cada_alarma_de_la_base_dice_que_hacer_en_una_seccion_que_existe` |
 | N2 | Lo que el ensayo deja fuera existe en la pila, y el documento dice cuántas piezas son | `tests/test_nube.py::test_lo_que_el_ensayo_deja_fuera_existe_en_la_pila_y_esta_dicho` |
 | N3 | La tabla de costos suma, y el aviso de gasto queda arriba de ella | `tests/test_nube.py::test_la_tabla_de_costos_suma_y_el_aviso_queda_arriba` |
+
+## 18. Servicio: quién pide ([ADR 0014](adr/0014-quien-pide-un-pago.md))
+
+| # | Regla | Pruebas |
+|---|---|---|
+| L1 | Nadie pide, consulta ni opera sin firmar, y un nombre desconocido recibe la misma respuesta que una firma mala | `tests/test_servicio_api.py::test_nadie_pide_ni_consulta_ni_opera_sin_firmar` |
+| L2 | La firma cubre lo que decide un pago: el método, la ruta, la clave, el cuerpo y la hora | `tests/test_servicio_api.py::test_la_firma_del_cliente_cubre_todo_lo_que_decide_un_pago` |
+| L3 | Cada cliente ve sólo lo suyo, y lo ajeno se contesta como si no existiera. Operación ve todo | `tests/test_servicio_api.py::test_cada_cliente_ve_solo_lo_suyo_y_operacion_ve_todo` |
+| L4 | La clave que ya usó otro cliente no devuelve su pago ni cuenta nada de él | `tests/test_servicio_api.py::test_la_clave_de_otro_cliente_no_devuelve_ni_cuenta_su_pago` |
+| L5 | Quien pide pagos no los reabre ni los cierra, y quien los opera no puede pedirlos | `tests/test_servicio_api.py::test_pedir_pagos_y_operarlos_son_dos_llaves_distintas` |
+| L6 | Lo aceptado antes de que hubiera clientes se puede repetir igual, sin duplicarlo | `tests/test_servicio_libro.py::test_lo_aceptado_antes_de_que_hubiera_clientes_se_puede_repetir` |
+| L7 | Mientras una llave cambia valen las dos: ninguna petición se queda fuera | `tests/test_servicio_ajustes.py::test_mientras_una_llave_cambia_valen_las_dos` |
+| L8 | La API no arranca sin saber a quién creerle. El despachador sí: a él no se le da ninguna llave | `tests/test_servicio_ajustes.py::test_la_api_no_arranca_sin_saber_a_quien_creerle_y_el_despachador_si` |
+| L9 | Lo que el RUNBOOK dice que se teclee para operar firma como el servicio espera | `tests/test_servicio_runbook.py::test_lo_que_se_teclea_segun_el_runbook_lo_acepta_el_servicio` |

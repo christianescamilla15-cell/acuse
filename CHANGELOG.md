@@ -4,7 +4,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versione
 
 ## [Sin publicar]
 
+### Cambia para quien lo usa
+- Cada cliente firma lo que pide con su propia llave, y reabrir o cerrar una entrega apartada tiene la suya (`operacion`).
+  Sin `ACUSE_LLAVES_CLIENTES` la API no arranca. Para actualizar, primero firman los clientes y después se cambia el
+  servicio: la versión anterior ignora los encabezados (ADR 0014).
+- Un cliente sólo consulta lo que él pidió. Lo aceptado antes de este cambio lo consulta `operacion`.
+
 ### Agregado
+- Una llave se puede cambiar sin que ninguna petición se quede fuera: mientras tanto valen la vieja y la nueva.
+- `laboratorio/cliente.py`, el ejemplo de cómo firma un cliente.
 - Lo que Acuse necesita de AWS (`plataforma/aws/`): red sin salida a internet más que a los bancos, PostgreSQL en dos
   zonas, clúster privado, una identidad por proceso, llaves en Secrets Manager, respaldos que se restauran solos cada
   semana para probarlos, y avisos, también de gasto (ADR 0013).

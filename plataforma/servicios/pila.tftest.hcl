@@ -24,6 +24,10 @@ variables {
     banco-norte = "la-llave-de-prueba-del-norte-de-mas-de-32-caracteres"
     banco-sur   = "la-llave-de-prueba-del-sur-de-mas-de-32-caracteres"
   }
+  llaves_clientes = {
+    tienda    = "la-llave-de-prueba-de-la-tienda-de-mas-de-32-caracteres"
+    operacion = "la-llave-de-prueba-de-operacion-de-mas-de-32-caracteres"
+  }
 }
 
 run "todo_empieza_cerrado" {
@@ -181,5 +185,37 @@ run "un_banco_sin_llave_no_pasa" {
 
   variables {
     llaves_acuses = { banco-norte = "la-llave-de-prueba-del-norte-de-mas-de-32-caracteres" }
+  }
+}
+
+run "sin_quien_opere_no_pasa" {
+  command         = plan
+  expect_failures = [var.llaves_clientes]
+
+  variables {
+    llaves_clientes = { tienda = "la-llave-de-prueba-de-la-tienda-de-mas-de-32-caracteres" }
+  }
+}
+
+run "un_cliente_puede_tener_dos_llaves_mientras_cambia" {
+  command = plan
+
+  variables {
+    llaves_clientes = {
+      tienda    = "la-llave-de-prueba-de-la-tienda-de-mas-de-32-caracteres\nla-llave-nueva-de-la-tienda-de-mas-de-32-caracteres\n"
+      operacion = "la-llave-de-prueba-de-operacion-de-mas-de-32-caracteres"
+    }
+  }
+}
+
+run "dos_clientes_no_comparten_llave_ni_mientras_cambian" {
+  command         = plan
+  expect_failures = [var.llaves_clientes]
+
+  variables {
+    llaves_clientes = {
+      tienda    = "la-llave-de-prueba-de-la-tienda-de-mas-de-32-caracteres\nla-llave-de-prueba-de-operacion-de-mas-de-32-caracteres"
+      operacion = "la-llave-de-prueba-de-operacion-de-mas-de-32-caracteres"
+    }
   }
 }

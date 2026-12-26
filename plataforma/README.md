@@ -30,6 +30,7 @@ export TF_VAR_kubeconfig=$KUBECONFIG
 export TF_VAR_contexto=$(terraform -chdir=plataforma/cluster output -raw contexto)
 export TF_VAR_version_acuse=$version TF_VAR_version_banco=$version
 export TF_VAR_llaves_acuses="{\"banco-norte\": \"$(openssl rand -hex 32)\", \"banco-sur\": \"$(openssl rand -hex 32)\"}"
+export TF_VAR_llaves_clientes="{\"tienda\": \"$(openssl rand -hex 32)\", \"operacion\": \"$(openssl rand -hex 32)\"}"
 
 terraform -chdir=plataforma/servicios init
 terraform -chdir=plataforma/servicios apply
@@ -41,18 +42,29 @@ terraform -chdir=plataforma/servicios apply
 | Tablero | http://localhost:30030/d/acuse |
 | Alarmas | http://localhost:30090/alerts |
 
-```bash
-curl -s -X POST localhost:30080/v1/trabajos -H 'Content-Type: application/json' -H 'Idempotency-Key: prueba-0001' \
-     -d '{"referencia": "LIQ-1", "importe": "1520.75", "moneda": "MXN", "atributos": {"destino": "NORTE"}}'
-# {"entrega": "…", "estado": "PENDIENTE", "canal": "banco-norte", "nueva": true}
+Cada petición va firmada con la llave de quien pide. [`laboratorio/cliente.py`](../laboratorio/cliente.py) enseña cómo, en
+diez líneas:
 
-curl -s localhost:30080/v1/entregas/<entrega>        # su historia completa, hasta que el banco confirma
+```bash
+pip install -r requirements.txt
+python - <<'FIN'
+import json, os, time
+import httpx2
+from laboratorio.cliente import Firmante
+
+llave = json.loads(os.environ["TF_VAR_llaves_clientes"])["tienda"].encode()
+pago = {"referencia": "LIQ-1", "importe": "1520.75", "moneda": "MXN", "atributos": {"destino": "NORTE"}}
+with httpx2.Client(base_url="http://localhost:30080", auth=Firmante("tienda", llave)) as tienda:
+    aceptado = tienda.post("/v1/trabajos", json=pago, headers={"Idempotency-Key": "prueba-0001"}).json()
+    print(aceptado)          # {'entrega': '…', 'estado': 'PENDIENTE', 'canal': 'banco-norte', 'nueva': True}
+    time.sleep(2)
+    print(tienda.get(f"/v1/entregas/{aceptado['entrega']}").json())       # su historia, hasta que el banco confirma
+FIN
 ```
 
 ## Romperla
 
 ```bash
-pip install -r requirements.txt
 python -m laboratorio.caos --salida evidencia            # unos 20 minutos
 ```
 

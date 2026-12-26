@@ -135,7 +135,7 @@ las bases.
 
 ```mermaid
 flowchart LR
-  cliente([Cliente]) -->|"POST /v1/trabajos<br/>clave por trabajo"| api
+  cliente([Cliente]) -->|"POST /v1/trabajos<br/>firmado, clave por trabajo"| api
 
   subgraph acuse [acuse]
     api["API<br/>3 réplicas"]
@@ -174,7 +174,7 @@ sequenceDiagram
   participant B as Base
   participant D as Despachador
   participant R as Banco
-  C->>A: trabajo + clave
+  C->>A: trabajo + clave, firmados con su llave
   A->>B: entrega y pendiente, juntos
   B-->>A: escrito en dos nodos
   A-->>C: 202 aceptado
@@ -195,6 +195,7 @@ sequenceDiagram
 | ¿Y si lo perdido era sólo la respuesta? | Le llega dos veces; reconoce la clave y abona una |
 | ¿Y si se muere la base? | Asume el mando otra que tenga todo lo confirmado ([ADR 0007](../adr/0007-postgresql-y-bandeja-de-salida.md)); mientras tanto, 503 de inmediato ([ADR 0011](../adr/0011-contestar-que-no-de-inmediato.md)) |
 | ¿Y si todo contesta bien y nada llega? | Suena por la edad de la más vieja, no por errores ([ADR 0009](../adr/0009-objetivos-y-alarmas.md)) |
+| ¿Y si alguien pide a nombre de otro, o le cambia la clave a un pago que vio pasar? | No pasa: cada cliente firma la petición completa con su llave ([ADR 0014](../adr/0014-quien-pide-un-pago.md)) |
 | ¿Y si un banco confirma lo de otro? | No cuenta: cada uno firma con su llave y sólo confirma lo que se le mandó ([ADR 0012](../adr/0012-a-que-acuse-se-le-cree.md)) |
 | ¿Y si deja de contestar Kubernetes? | Nada: ningún pago pasa por él, y las bases se preguntan entre ellas si siguen ahí ([ADR 0007](../adr/0007-postgresql-y-bandeja-de-salida.md)) |
 
@@ -206,4 +207,5 @@ Cómo se levanta y se rompe: [plataforma/README.md](../../plataforma/README.md).
 0004 máquina de estados por eventos · 0005 cifras control con oráculo independiente · 0006 SQLite como
 persistencia de la demo · 0007 PostgreSQL y bandeja de salida · 0008 arriendo y reenvío · 0009 objetivos y alarmas ·
 0010 dos pilas de Terraform y lo que no cubren · 0011 con la base caída, contestar que no de inmediato ·
-0012 a qué acuse se le cree · 0013 lo que necesita de AWS, y lo que un emulador no puede demostrar.
+0012 a qué acuse se le cree · 0013 lo que necesita de AWS, y lo que un emulador no puede demostrar ·
+0014 quién pide un pago.

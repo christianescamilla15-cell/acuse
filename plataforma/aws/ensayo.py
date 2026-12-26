@@ -98,6 +98,7 @@ class Ensayo:
         self.carpeta = carpeta
         self.fallas: list[str] = []
         self.llaves = {"banco-norte": secrets.token_hex(32), "banco-sur": secrets.token_hex(32)}
+        self.clientes = {"tienda": secrets.token_hex(32), "operacion": secrets.token_hex(32)}
         # Un ambiente nuevo, no una copia: así es imposible que use las credenciales o los perfiles de quien lo corre.
         self.ambiente = {
             "PATH": os.environ["PATH"],
@@ -120,6 +121,7 @@ class Ensayo:
                 }
             ),
             "TF_VAR_llaves_acuses": json.dumps(self.llaves),
+            "TF_VAR_llaves_clientes": json.dumps(self.clientes),
             "TF_VAR_administradores": json.dumps(["arn:aws:iam::123456789012:role/plataforma"]),
             "TF_VAR_correo_avisos": "guardia@example.com",
         }
@@ -193,9 +195,12 @@ class Ensayo:
         }
         clave = json.loads(guardados["acuse/base/conexion"])["uri"].split(":")[2].split("@")[0]
         self.revisa(
-            "cada llave llegó a su secreto", all(guardados[f"acuse/acuses/{b}"] == k for b, k in self.llaves.items())
+            "cada llave llegó a su secreto",
+            json.loads(guardados["acuse/clientes"]) == self.clientes
+            and all(guardados[f"acuse/acuses/{b}"] == k for b, k in self.llaves.items()),
         )
-        visibles = [n for n, x in {**self.llaves, "contraseña de la base": clave}.items() if x in crudo]
+        todos = {**self.llaves, **self.clientes, "contraseña de la base": clave}
+        visibles = [n for n, x in todos.items() if x in crudo]
         self.revisa(
             "ningún secreto quedó en el estado",
             len(crudo) > 50_000 and len(clave) == 40 and not visibles,

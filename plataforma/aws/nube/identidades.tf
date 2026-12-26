@@ -1,10 +1,10 @@
 # Quién puede leer qué. Cada proceso entra con su propia identidad y sólo abre lo suyo: quien se meta a un despachador
-# puede mandar pagos, pero no firmar el acuse que los da por entregados.
+# puede mandar pagos, pero no firmar el acuse que los da por entregados ni pedir uno nuevo como si fuera un cliente.
 
 locals {
   llaves_acuses = [for s in aws_secretsmanager_secret.llave_acuses : s.arn]
   identidades = {
-    api         = concat([aws_secretsmanager_secret.conexion.arn], local.llaves_acuses)
+    api         = concat([aws_secretsmanager_secret.conexion.arn, aws_secretsmanager_secret.llaves_clientes.arn], local.llaves_acuses)
     despachador = [aws_secretsmanager_secret.conexion.arn]
     migracion   = [aws_secretsmanager_secret.conexion.arn, aws_db_instance.base.master_user_secret[0].secret_arn]
   }

@@ -37,6 +37,7 @@ terraform -chdir=plataforma/aws/estado apply -var "cubeta=acuse-estado-$cuenta"
 
 export TF_VAR_bancos='{"banco-norte": {"direcciones": ["203.0.113.10/32"]}}'
 export TF_VAR_llaves_acuses="{\"banco-norte\": \"$(openssl rand -hex 32)\"}"
+export TF_VAR_llaves_clientes="{\"tienda\": \"$(openssl rand -hex 32)\", \"operacion\": \"$(openssl rand -hex 32)\"}"
 export TF_VAR_administradores="[\"arn:aws:iam::$cuenta:role/plataforma\"]"
 export TF_VAR_correo_avisos=guardia@example.com
 

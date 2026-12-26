@@ -23,6 +23,15 @@ resource "kubernetes_secret_v1" "llaves_acuses" {
   data_wo_revision = var.revision_llaves
 }
 
+resource "kubernetes_secret_v1" "llaves_clientes" {
+  metadata {
+    name      = "llaves-clientes"
+    namespace = local.espacio_acuse
+  }
+  data_wo          = var.llaves_clientes
+  data_wo_revision = var.revision_llaves
+}
+
 # Tres instancias y confirmación síncrona: un «aceptado» ya está escrito en dos nodos. Si no hay una réplica que
 # confirme, la base prefiere no aceptar. La contraseña la genera el operador y nunca sale del clúster.
 resource "helm_release" "base_acuse" {
@@ -59,6 +68,7 @@ resource "helm_release" "acuse" {
       secreto  = kubernetes_secret_v1.llaves_acuses.metadata[0].name
       revision = var.revision_llaves
     }
+    llavesClientes = { secreto = kubernetes_secret_v1.llaves_clientes.metadata[0].name }
     rutas = {
       canales = {
         for nombre, banco in var.bancos : nombre => {

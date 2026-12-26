@@ -15,7 +15,11 @@ from acuse.modelo import ReglaRuteo
 from acuse.ruteo import Enrutador
 
 LLAVE_MINIMA = 32      # bytes: una llave HMAC-SHA256 más corta que su salida sólo resta
+OPERACION = "operacion"   # quien reabre y cierra lo apartado: ve todas las entregas y no puede pedir pagos
 ESPERAS_POR_ENVIO = 3  # conectar, escribir y oír la respuesta: el tope de httpx2 es para cada una, no para el envío
+
+
+Llaves = Mapping[str, tuple[bytes, ...]]
 
 
 class AjusteInvalido(ValueError):
@@ -69,7 +73,8 @@ class Rutas:
 class Ajustes:
     bd: str
     rutas: Rutas
-    llaves_acuses: Mapping[str, bytes] = field(default_factory=dict, repr=False)    # una por receptor
+    llaves_acuses: Llaves = field(default_factory=dict, repr=False)      # las de cada receptor
+    llaves_clientes: Llaves = field(default_factory=dict, repr=False)    # las de cada quien que puede pedir
     canal: str | None = None         # el que atiende ESTE despachador; None = todos
     lote: int = 20                   # cuántas toma de una vez
     hilos: int = 10                  # cuántas manda al mismo tiempo
@@ -111,11 +116,13 @@ class Ajustes:
                 raise AjusteInvalido(f"{nombre}={env[nombre]!r} no es un número.") from exc
 
         rutas = Rutas.desde_json(Path(obligatorio("ACUSE_RUTAS")).read_text(encoding="utf-8"))
-        carpeta = env.get("ACUSE_LLAVES_ACUSES")       # sólo la API verifica acuses: al despachador no se le dan
+        # Sólo la API verifica firmas: al despachador no se le da ninguna llave.
+        acuses, clientes = env.get("ACUSE_LLAVES_ACUSES"), env.get("ACUSE_LLAVES_CLIENTES")
         return cls(
             bd=url_de_sqlalchemy(obligatorio("ACUSE_BD")),
             rutas=rutas,
-            llaves_acuses=leer_llaves(Path(carpeta), rutas.canales) if carpeta else {},
+            llaves_acuses=leer_llaves(Path(acuses), rutas.canales) if acuses else {},
+            llaves_clientes=leer_llaves(Path(clientes), [OPERACION]) if clientes else {},
             canal=env.get("ACUSE_CANAL") or None,
             lote=int(numero("ACUSE_LOTE", cls.lote)),
             hilos=int(numero("ACUSE_HILOS", cls.hilos)),
@@ -126,15 +133,27 @@ class Ajustes:
         )
 
 
-def leer_llaves(carpeta: Path, receptores: Iterable[str]) -> dict[str, bytes]:
-    """Un archivo por receptor, con su nombre: así monta Kubernetes un secreto. Lo que empieza con punto es suyo."""
-    llaves = {a.name: a.read_bytes().strip() for a in carpeta.iterdir() if not a.name.startswith(".")}
-    if sin_llave := sorted(set(receptores) - llaves.keys()):
-        raise AjusteInvalido(f"Sin su llave, nadie podría confirmar lo que se le mande a: {', '.join(sin_llave)}.")
-    if cortas := sorted(n for n, llave in llaves.items() if len(llave) < LLAVE_MINIMA):
+    def para_la_api(self) -> Ajustes:
+        """La API es la única puerta: sin las llaves de alguno de los dos lados contestaría 401 a todo."""
+        if faltan := [n for n, llaves in (("ACUSE_LLAVES_ACUSES", self.llaves_acuses),
+                                          ("ACUSE_LLAVES_CLIENTES", self.llaves_clientes)) if not llaves]:
+            raise AjusteInvalido(f"Falta {' y '.join(faltan)}: la API no sabría a quién creerle.")
+        return self
+
+
+def leer_llaves(carpeta: Path, necesarios: Iterable[str]) -> Llaves:
+    """Un archivo por cada quien, con su nombre: así monta Kubernetes un secreto. Lo que empieza con punto es suyo.
+
+    Adentro va su llave, o dos en renglones aparte mientras cambia de una a otra: así ninguna petición se queda fuera.
+    """
+    llaves = {a.name: tuple(a.read_bytes().split()) for a in carpeta.iterdir() if not a.name.startswith(".")}
+    if sin_llave := sorted(n for n in necesarios if not llaves.get(n)):
+        raise AjusteInvalido(f"Sin su llave, a nadie se le podría creer que es: {', '.join(sin_llave)}.")
+    if cortas := sorted(n for n, suyas in llaves.items() if min(map(len, suyas), default=0) < LLAVE_MINIMA):
         raise AjusteInvalido(f"Una llave necesita al menos {LLAVE_MINIMA} bytes. Más corta: {', '.join(cortas)}.")
-    if len(set(llaves.values())) < len(llaves):
-        raise AjusteInvalido("Dos receptores tienen la misma llave: cualquiera podría confirmar por el otro.")
+    todas = [llave for suyas in llaves.values() for llave in suyas]
+    if len(set(todas)) < len(todas):
+        raise AjusteInvalido("Hay una llave repetida: quien la tenga podría hacerse pasar por otro.")
     return llaves
 
 
@@ -146,4 +165,4 @@ def url_de_sqlalchemy(url: str) -> str:
     return url
 
 
-__all__ = ["AjusteInvalido", "Ajustes", "CanalHTTP", "Rutas", "leer_llaves", "url_de_sqlalchemy"]
+__all__ = ["OPERACION", "AjusteInvalido", "Ajustes", "CanalHTTP", "Llaves", "Rutas", "leer_llaves", "url_de_sqlalchemy"]

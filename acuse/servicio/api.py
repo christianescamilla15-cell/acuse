@@ -25,10 +25,10 @@ from acuse import __version__
 from acuse.modelo import EstadoEntrega, ahora
 from acuse.ruteo import SinRutaAplicable
 from acuse.servicio import libro
-from acuse.servicio.ajustes import Ajustes
+from acuse.servicio.ajustes import OPERACION, Ajustes
 from acuse.servicio.base import falta_la_base
 from acuse.servicio.corte import CircuitoAbierto, Cortacircuitos
-from acuse.servicio.firma import ENCABEZADO, FirmaInvalida, verificar
+from acuse.servicio.firma import CLIENTE, ENCABEZADO, FirmaInvalida, de_peticion, verificar
 from acuse.servicio.medidas import TIPO, Medidas
 from acuse.servicio.mensajes import Acuse, Pedido, RespuestaAcuse
 
@@ -98,6 +98,8 @@ class EventoSalida(BaseModel):
 class EntregaSalida(BaseModel):
     entrega: str
     referencia: str
+    cliente: str | None = Field(
+        description="Quién la pidió. Vacío si se aceptó antes de que los clientes se identificaran.")
     canal: str
     importe: str
     moneda: str
@@ -143,13 +145,56 @@ async def _firmado(
     """El lote, sólo si lo firmó quien dice ser: la llave se elige por el nombre que viene adentro de lo firmado."""
     estado = peticion.app.state
     verificar(
-        estado.llaves_acuses.get(lote.receptor, b""), await peticion.body(), firma, estado.reloj().timestamp())
+        estado.llaves_acuses.get(lote.receptor, ()), await peticion.body(), firma, estado.reloj().timestamp())
     return lote
+
+
+COMO_FIRMA_UN_CLIENTE = (
+    '`t=<hora>,v1=<firma>`. La firma es el HMAC-SHA256, en hexadecimal, de '
+    '`"<hora>.<método>\\n<ruta>\\n<Idempotency-Key>\\n<cuerpo>"`; lo que la petición no lleve va vacío.')
+
+
+class NoIdentificado(Exception):
+    """Quien pide no demostró quién es."""
+
+
+class NoLeToca(Exception):
+    """Se sabe quién es, y esto no lo puede hacer."""
+
+
+async def _quien(
+    peticion: Request,
+    cliente: Annotated[str | None, Header(alias=CLIENTE, description="Quién pide.")] = None,
+    firma: Annotated[str | None, Header(alias=ENCABEZADO, description=COMO_FIRMA_UN_CLIENTE)] = None,
+) -> str:
+    """El nombre de quien pide, sólo si la petición viene firmada con una de sus llaves."""
+    estado = peticion.app.state
+    contenido = de_peticion(
+        peticion.method, peticion.url.path, peticion.headers.get("idempotency-key", ""), await peticion.body())
+    try:
+        verificar(estado.llaves_clientes.get(cliente, ()), contenido, firma, estado.reloj().timestamp())
+    except FirmaInvalida as exc:
+        raise NoIdentificado(str(exc)) from exc
+    return cliente or ""
+
+
+def _cliente(quien: Annotated[str, Depends(_quien)]) -> str:
+    if quien == OPERACION:
+        raise NoLeToca("Quien reabre y cierra pagos no puede pedirlos.")
+    return quien
+
+
+def _operacion(quien: Annotated[str, Depends(_quien)]) -> str:
+    if quien != OPERACION:
+        raise NoLeToca("Reabrir o cerrar una entrega le toca a operación.")
+    return quien
 
 
 # A nivel de módulo: FastAPI resuelve las anotaciones con los nombres del módulo, no con los de la función.
 Sesion = Annotated[Session, Depends(_sesion)]
 LoteFirmado = Annotated[LoteAcuses, Depends(_firmado)]
+Quien = Annotated[str, Depends(_quien)]
+Cliente = Annotated[str, Depends(_cliente)]
 
 
 def _problema(codigo: int, error: str, detalle: str, **encabezados: str) -> JSONResponse:
@@ -158,9 +203,13 @@ def _problema(codigo: int, error: str, detalle: str, **encabezados: str) -> JSON
 
 ERRORES: dict[int | str, dict] = {
     400: {"model": Problema, "description": "El cuerpo no es JSON legible."},
+    401: {"model": Problema, "description": "La firma no es de quien dice ser."},
     422: {"model": Problema, "description": "La petición no se puede aceptar así. No se guardó nada."},
     503: {"model": Problema, "description": "No se sabe si quedó: repetir con la misma clave es seguro."},
 }
+
+
+NO_LE_TOCA: dict[int | str, dict] = {403: {"model": Problema, "description": "Se sabe quién es, y esto no le toca."}}
 
 
 def crear_app(
@@ -187,7 +236,8 @@ def crear_app(
         corte.sirvio(paso)
 
     app.state.sesion = sesion
-    app.state.llaves_acuses, app.state.reloj = ajustes.llaves_acuses, reloj
+    app.state.llaves_acuses, app.state.llaves_clientes = ajustes.llaves_acuses, ajustes.llaves_clientes
+    app.state.reloj = reloj
 
     def leer_pendientes() -> list[libro.Pendiente]:
         with sesion() as ses:
@@ -236,6 +286,14 @@ def crear_app(
         medidas.acuses.labels("firma_invalida").inc()
         return _problema(401, "firma_invalida", str(exc))
 
+    @app.exception_handler(NoIdentificado)
+    async def no_identificado(_: Request, exc: NoIdentificado) -> JSONResponse:
+        return _problema(401, "no_identificado", str(exc))
+
+    @app.exception_handler(NoLeToca)
+    async def no_le_toca(_: Request, exc: NoLeToca) -> JSONResponse:
+        return _problema(403, "no_le_toca", str(exc))
+
     async def base_no_disponible(_: Request, exc: Exception) -> JSONResponse:
         if isinstance(exc, DBAPIError) and not isinstance(exc, (OperationalError, InterfaceError, InternalError)):
             raise exc        # eso no se arregla esperando: es un defecto y debe verse como 500
@@ -250,16 +308,18 @@ def crear_app(
         "/v1/trabajos", status_code=202, tags=["trabajos"], summary="Aceptar un trabajo",
         response_description="Aceptado: ya está guardado y alguien lo va a mandar.",
         responses={
-            200: {"model": TrabajoSalida, "description": "Ya se había aceptado; es la misma entrega."}, **ERRORES},
+            200: {"model": TrabajoSalida, "description": "Ya se había aceptado; es la misma entrega."},
+            **ERRORES, **NO_LE_TOCA},
     )
     def aceptar(
-        cuerpo: TrabajoEntrada, respuesta: Response, ses: Sesion,
+        cliente: Cliente, cuerpo: TrabajoEntrada, respuesta: Response, ses: Sesion,
         clave: Annotated[str, Header(
             alias="Idempotency-Key", pattern=r"^[A-Za-z0-9._:-]{8,64}$",
             description="La elige el cliente, una por trabajo. Repetirla con el mismo contenido no duplica nada.")],
     ) -> TrabajoSalida:
         """Guarda el trabajo y lo que falta por hacer con él en una sola transacción, y sólo entonces contesta."""
-        pedido = Pedido(clave, cuerpo.referencia, Decimal(cuerpo.importe), cuerpo.moneda, dict(cuerpo.atributos))
+        pedido = Pedido(
+            clave, cuerpo.referencia, Decimal(cuerpo.importe), cuerpo.moneda, dict(cuerpo.atributos), cliente)
         aceptacion = libro.aceptar(ses, pedido, ajustes.rutas, reloj())
         medidas.trabajos.labels("aceptado" if aceptacion.nueva else "repetido").inc()
         if aceptacion.nueva:
@@ -272,7 +332,7 @@ def crear_app(
     @app.post(
         "/v1/acuses", tags=["acuses"], summary="Confirmar lo recibido",
         response_description="Qué pasó con cada acuse, en el orden en que llegaron.",
-        responses={401: {"model": Problema, "description": "La firma no es del receptor."}, **ERRORES},
+        responses=ERRORES,
     )
     def acusar(lote: LoteFirmado, ses: Sesion) -> list[AcuseSalida]:
         """Sólo el receptor al que se le mandó cierra una entrega, y sólo si lo que guardó es lo que se le mandó."""
@@ -286,16 +346,20 @@ def crear_app(
     @app.get(
         "/v1/entregas/{entrega}", tags=["entregas"], summary="Consultar una entrega y su historia",
         response_description="Dónde va y todo lo que le ha pasado.",
-        responses={404: {"model": Problema, "description": "No existe."}, 422: ERRORES[422], 503: ERRORES[503]},
+        responses={404: {"model": Problema, "description": "No existe, o la pidió otro cliente."},
+                   401: ERRORES[401], 422: ERRORES[422], 503: ERRORES[503]},
     )
-    def consultar(entrega: Id, ses: Sesion) -> EntregaSalida:
-        """El estado de hoy y la secuencia completa: con eso se explica cualquier entrega sin abrir la base."""
+    def consultar(quien: Quien, entrega: Id, ses: Sesion) -> EntregaSalida:
+        """El estado de hoy y la secuencia completa: con eso se explica cualquier entrega sin abrir la base.
+
+        Cada cliente ve sólo las suyas, y operación, todas.
+        """
         hallada = libro.consultar(ses, entrega)
-        if hallada is None:
+        if hallada is None or quien not in (OPERACION, hallada[1].cliente):
             return _problema(404, "no_existe", f"No hay una entrega «{entrega}».")        # type: ignore[return-value]
         fila, salida, eventos = hallada
         return EntregaSalida(
-            entrega=fila.id, referencia=fila.referencia, canal=salida.canal,
+            entrega=fila.id, referencia=fila.referencia, cliente=salida.cliente, canal=salida.canal,
             importe=f"{salida.centavos // 100}.{salida.centavos % 100:02d}", moneda=salida.moneda,
             estado=fila.estado, entregado=fila.entregado, intentos=fila.intentos,
             aceptada_en=salida.aceptada_en, enviada_en=fila.enviado_en, acusada_en=fila.acusado_en,
@@ -305,8 +369,9 @@ def crear_app(
 
     @app.post(
         "/v1/entregas/{entrega}/reintento", status_code=202, tags=["entregas"], summary="Reabrir una entrega apartada",
-        response_description="Se va a volver a intentar.",
-        responses={409: {"model": Problema, "description": "No está apartada: no hay nada que reabrir."}, **ERRORES},
+        response_description="Se va a volver a intentar.", dependencies=[Depends(_operacion)],
+        responses={409: {"model": Problema, "description": "No está apartada: no hay nada que reabrir."},
+                   **ERRORES, **NO_LE_TOCA},
     )
     def reabrir(entrega: Id, cuerpo: Reapertura, ses: Sesion) -> dict[str, str]:
         """Lo que el receptor rechazó en definitiva no se reintenta solo. Alguien lo revisa y lo reabre aquí."""
@@ -316,8 +381,9 @@ def crear_app(
 
     @app.post(
         "/v1/entregas/{entrega}/cierre", tags=["entregas"], summary="Cerrar una entrega apartada sin entregarla",
-        response_description="No se va a volver a mandar.",
-        responses={409: {"model": Problema, "description": "No está apartada: no hay nada que cerrar."}, **ERRORES},
+        response_description="No se va a volver a mandar.", dependencies=[Depends(_operacion)],
+        responses={409: {"model": Problema, "description": "No está apartada: no hay nada que cerrar."},
+                   **ERRORES, **NO_LE_TOCA},
     )
     def cerrar(entrega: Id, cuerpo: Cierre, ses: Sesion) -> dict[str, str]:
         """Para lo que ya no se debe mandar. No cuenta como entregada: queda fallida, con quién la cerró y por qué."""

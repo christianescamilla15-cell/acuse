@@ -19,6 +19,7 @@ class Pedido:
     importe: Decimal                 # siempre con dos decimales: el servicio no redondea dinero ajeno
     moneda: str
     atributos: dict[str, str] = field(default_factory=dict)
+    cliente: str | None = None       # quién lo pidió; no viaja al receptor
 
     @property
     def carga(self) -> str:

@@ -58,8 +58,9 @@ fixed:
 
 ## How it works
 
-1. **Accept.** The payment and its pending entry are written in a single transaction, on two PostgreSQL nodes, before
-   answering 202. The client's key means a repeated request doesn't create a second payment.
+1. **Accept.** Each client signs its requests with its own secret key. The payment and its pending entry are written in a
+   single transaction, on two PostgreSQL nodes, before answering 202. Each payment carries an idempotency key, so repeating
+   the request doesn't create a second one.
 2. **Send.** Each bank has two dispatchers of its own. They lease a batch for 20 seconds; if one dies, the lease expires
    and another one picks the batch up. Nothing stays locked in the database while they send.
 3. **Confirm.** The bank stores the payment and reports back with an acknowledgment signed with its own key, carrying a
@@ -68,7 +69,7 @@ fixed:
 4. **Watch.** Alerts look at the age of what is pending, at what the bank says it stored and at the error budget. Each
    one is tested by making it fire.
 
-[Diagrams and layers](docs/arquitectura/README.md#6-el-servicio) · [Twelve decisions and what each one
+[Diagrams and layers](docs/arquitectura/README.md#6-el-servicio) · [Fourteen decisions and what each one
 cost](docs/adr/) · [What to do when it fires](RUNBOOK.md#el-servicio-en-kubernetes)
 
 ## Try it
@@ -88,19 +89,20 @@ system that settles for “received” loses 17 of those payments. Courier loses
 ## What it isn't
 
 - **The banks are simulated.** They answer yes first and store later, which is exactly the behavior to survive, but they
-  don't speak any real bank's format.
+  don't speak any real bank's format. Connecting one takes a contract with it, its credentials and its test environment.
 - **It hasn't run in a cloud.** The lab is a four-node cluster on a single machine. The AWS infrastructure is written in
   Terraform and applied against an emulator, minus eleven pieces it doesn't support. What it would cost and what
   production still needs is in
   [ADR 0013](docs/adr/0013-la-nube-en-terraform.md) (in Spanish).
-- **It doesn't identify the client.** The bank's acknowledgment is signed; whoever requests the payment isn't
-  authenticated yet.
+- **It knows which system is asking, not which person.** Whoever reopens or closes a payment that was set aside types
+  their name, and nobody checks it. It doesn't limit how much each client can request, and it doesn't encrypt incoming
+  traffic: that belongs in front of it ([ADR 0014](docs/adr/0014-quien-pide-un-pago.md), in Spanish).
 - **Delivery is at least once.** Not crediting twice depends on the bank honoring the key. A bank that ignores it can
   credit twice, and Courier has no way to stop that.
 
 ## How it's tested
 
-[151 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
+[160 rules, each with its own test](docs/reglas.md); one more test checks that none is missing.
 
 | | |
 |---|---|

@@ -34,6 +34,8 @@ def main(argumentos: list[str]) -> int:
         return 0
     try:
         ajustes = Ajustes.desde_entorno(os.environ)
+        if argumentos == ["api"]:
+            ajustes.para_la_api()
     except (AjusteInvalido, OSError) as exc:
         log.error("no arranca: %s", exc)
         return 78        # EX_CONFIG: no se arregla reintentando

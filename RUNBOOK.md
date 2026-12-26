@@ -81,9 +81,22 @@ consulta() { kubectl -n acuse exec "$(primaria)" -c postgres -- psql app -c "$1"
 consulta "select e.id, e.canal, e.estado, e.intentos, s.aceptada_en, s.proximo_intento, e.detalle
           from salidas s join entregas e on e.id = s.entrega_id
           where s.abierta order by s.aceptada_en limit 10"
+
+# Pregunta y ordena como operación. La llave sale del secreto y no se escribe en ningún archivo.
+API=http://localhost:30080
+operacion() {   # operacion <método> <ruta> [cuerpo]
+  local hora firma
+  hora=$(date +%s)
+  firma=$(printf '%s.%s\n%s\n\n%s' "$hora" "$1" "$2" "${3-}" |
+    LLAVE=$(kubectl -n acuse get secret llaves-clientes -o jsonpath='{.data.operacion}' | base64 -d | head -n 1) \
+    python3 -c 'import hashlib, hmac, os, sys
+print(hmac.new(os.environb[b"LLAVE"], sys.stdin.buffer.read(), hashlib.sha256).hexdigest())')
+  curl -sS -X "$1" "$API$2" -H 'Content-Type: application/json' \
+    -H 'Acuse-Cliente: operacion' -H "Acuse-Firma: t=$hora,v1=$firma" --data-raw "${3-}"
+}
 ```
 
-`GET /v1/entregas/{id}` cuenta la historia completa de cualquiera de ellas.
+`operacion GET /v1/entregas/<id>` cuenta la historia completa de cualquiera de ellas.
 
 **No hace falta «reprocesar» a mano.** Lo pendiente se vuelve a mandar solo, con la misma clave, y el receptor la
 reconoce. Lo que hay que arreglar es la causa. La excepción son las [entregas apartadas](#entregas-apartadas).
@@ -96,6 +109,9 @@ reconoce. Lo que hay que arreglar es la causa. La excepción son las [entregas a
 | Regresar a la anterior | `terraform apply -var version_acuse=<sha anterior>` | Las migraciones sólo agregan: la versión anterior reconoce que la base va adelante de ella y la usa así, sin regresarla |
 | Vaciar un nodo | `kubectl drain <nodo> --ignore-daemonsets --delete-emptydir-data` | Si ahí vive la primaria, el operador pasa el mando a otra antes de dejarla ir |
 | Rotar la llave de un banco | Su llave nueva en `llaves_acuses` y `revision_llaves` + 1 | Mientras cambian los dos lados, algunos acuses reciben 401 y el banco los repite. No se pierde nada |
+| Rotar la llave de un cliente, o la de `operacion` | 1) En `llaves_clientes`, la vieja y la nueva separadas por `\n`, y `revision_llaves` + 1. 2) El cliente empieza a firmar con la nueva. 3) Se quita la vieja y otra vez + 1 | Nadie recibe un 401 |
+| Agregar un cliente | Su nombre y su llave en `llaves_clientes`, y `revision_llaves` + 1 | Hasta que quede, recibe 401 `no_identificado` |
+| Pasar a la versión que pide firma a los clientes | Primero firman ellos; después `terraform apply` con la versión nueva | La anterior ignora los encabezados. Al revés, reciben 401 hasta que firmen, y repiten con la misma clave |
 | ¿Alguien cambió a mano la red, un espacio o una cuota? | `terraform plan -detailed-exitcode` | 0 = nada; 2 = hay diferencias, y las dice; `apply` lo regresa a como está escrito |
 | ¿Y algo de adentro del chart (réplicas, imagen, variables)? | `helm -n acuse get manifest acuse \| kubectl -n acuse diff --server-side --force-conflicts -f -` | Terraform **no** lo ve: sólo sabe qué chart instaló. Sin salida = nada. Lo que salga se deshace como se hizo y se vuelve a comparar |
 
@@ -114,9 +130,9 @@ Algo aceptado lleva más de un minuto sin que su receptor lo confirme. Mira la h
 ## Huella distinta
 
 El receptor confirmó una entrega, pero la huella de lo que guardó no es la de lo que se le mandó. **No se da por
-entregada** y se sigue mandando. Compara su registro contra `GET /v1/entregas/{id}`: importe, moneda y referencia. Las
-causas posibles son pocas: redondeó, truncó la referencia, o ya había usado esa clave para otra cosa. Se corrige del
-lado del receptor.
+entregada** y se sigue mandando. Compara su registro contra `operacion GET /v1/entregas/<id>`: importe, moneda y
+referencia. Las causas posibles son pocas: redondeó, truncó la referencia, o ya había usado esa clave para otra cosa. Se
+corrige del lado del receptor.
 
 ## No se puede leer lo pendiente
 
@@ -137,9 +153,9 @@ El receptor contestó que así nunca las va a aceptar (400, 413, 415 o 422). Rei
 1. `consulta "select id, canal, detalle from entregas where id in (select entrega_id from salidas where abierta and proximo_intento is null)"`
 2. Arregla la causa con el receptor.
 3. Reábrela con tu nombre, que queda en su historia:
-   `curl -X POST …/v1/entregas/<id>/reintento -H 'Content-Type: application/json' -d '{"actor": "<quién>"}'`
+   `operacion POST /v1/entregas/<id>/reintento '{"actor": "<quién>"}'`
 4. Si no se va a mandar (la cuenta se canceló, se pagó por otro lado), ciérrala y di por qué. No la da por entregada:
-   `curl -X POST …/v1/entregas/<id>/cierre -H 'Content-Type: application/json' -d '{"actor": "<quién>", "motivo": "<por qué>"}'`
+   `operacion POST /v1/entregas/<id>/cierre '{"actor": "<quién>", "motivo": "<por qué>"}'`
 
 Si el receptor la confirma después de cerrada, pasa a `ACUSADO` y su detalle lo advierte: revisa que no se haya pagado por
 los dos lados.
